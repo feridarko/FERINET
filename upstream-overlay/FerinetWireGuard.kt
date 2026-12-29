@@ -48,7 +48,7 @@ internal object FerinetWireGuard {
     private val tunnel = object : Tunnel {
         override fun getName() = "FERINET-WG"
         override fun onStateChange(newState: Tunnel.State) = Unit
-        override fun isIpv4ResolutionPreferred() = true
+        override fun isIpv4ResolutionPreferred() = false
         override fun isMetered() = false
     }
 
@@ -124,11 +124,13 @@ internal object FerinetWireGuard {
             GoBackend(context, NoopTunnelActionHandler())
         }.also { backend = it }
 
+        var bestIndex = -1
+        var bestLatency = Long.MAX_VALUE
         for (index in startIndex until candidates.size) {
             val candidate = candidates[index]
             mutable.value = UiState(
                 Phase.CONNECTING,
-                "آزمایش سرور ${index + 1} از ${candidates.size}",
+                "اندازه‌گیری تأخیر سرور ${index + 1} از ${candidates.size}",
                 candidate.name,
                 tried = index + 1,
                 total = candidates.size
@@ -147,35 +149,71 @@ internal object FerinetWireGuard {
                         (stats.peer(key)?.latestHandshakeEpochMillis() ?: 0L) > 0L
                     }
                 }
-                if (!hasHandshake) {
-                    withContext(Dispatchers.IO) {
-                        engine.setState(tunnel, Tunnel.State.DOWN, null)
+                if (hasHandshake) {
+                    val latency = withContext(Dispatchers.IO) { probe() }
+                    if (latency >= 0 && latency < bestLatency) {
+                        bestLatency = latency
+                        bestIndex = index
                     }
-                    continue
-                }
-                val latency = withContext(Dispatchers.IO) { probe() }
-                if (latency >= 0) {
-                    activeCandidateIndex = index
-                    mutable.value = UiState(
-                        Phase.CONNECTED,
-                        "اتصال برقرار شد و Handshake و اینترنت تأیید شدند.",
-                        candidate.name,
-                        latency,
-                        index + 1,
-                        candidates.size
-                    )
-                    return true
-                }
-                withContext(Dispatchers.IO) {
-                    engine.setState(tunnel, Tunnel.State.DOWN, null)
                 }
             } catch (_: Exception) {
+                // Keep testing the remaining public servers.
+            } finally {
                 withContext(Dispatchers.IO) {
                     runCatching { engine.setState(tunnel, Tunnel.State.DOWN, null) }
                 }
+                delay(300)
             }
         }
-        return false
+
+        if (bestIndex < 0) return false
+        val selected = candidates[bestIndex]
+        mutable.value = UiState(
+            Phase.CONNECTING,
+            "اتصال به سریع‌ترین سرور…",
+            selected.name,
+            bestLatency,
+            candidates.size,
+            candidates.size
+        )
+        return try {
+            val config = withContext(Dispatchers.IO) {
+                Config.parse(BufferedReader(StringReader(selected.config)))
+            }
+            withContext(Dispatchers.IO) {
+                engine.setState(tunnel, Tunnel.State.UP, config)
+            }
+            delay(2500)
+            val stats = withContext(Dispatchers.IO) { engine.getStatistics(tunnel) }
+            val hasHandshake = stats.peers().any { key ->
+                (stats.peer(key)?.latestHandshakeEpochMillis() ?: 0L) > 0L
+            }
+            val verifiedLatency = if (hasHandshake) {
+                withContext(Dispatchers.IO) { probe() }
+            } else -1L
+            if (verifiedLatency < 0) {
+                withContext(Dispatchers.IO) {
+                    engine.setState(tunnel, Tunnel.State.DOWN, null)
+                }
+                false
+            } else {
+                activeCandidateIndex = bestIndex
+                mutable.value = UiState(
+                    Phase.CONNECTED,
+                    "سریع‌ترین سرور انتخاب شد؛ IPv6 و اینترنت بررسی شدند.",
+                    selected.name,
+                    verifiedLatency,
+                    candidates.size,
+                    candidates.size
+                )
+                true
+            }
+        } catch (_: Exception) {
+            withContext(Dispatchers.IO) {
+                runCatching { engine.setState(tunnel, Tunnel.State.DOWN, null) }
+            }
+            false
+        }
     }
 
     private fun startHealthMonitor(context: Context) {
@@ -335,8 +373,8 @@ internal object FerinetWireGuard {
     private fun probe(): Long {
         val start = System.currentTimeMillis()
         val c = URL(PROBE).openConnection() as HttpURLConnection
-        c.connectTimeout = 7000
-        c.readTimeout = 7000
+        c.connectTimeout = 3500
+        c.readTimeout = 3500
         c.instanceFollowRedirects = false
         c.setRequestProperty("Cache-Control", "no-cache")
         return try { if (c.responseCode == 204) System.currentTimeMillis() - start else -1 }
