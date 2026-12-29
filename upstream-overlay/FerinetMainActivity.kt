@@ -237,45 +237,39 @@ class FerinetMainActivity : MainActivity() {
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(17.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                                Box(
-                                    modifier = Modifier.size(48.dp)
-                                        .background(Brush.verticalGradient(listOf(Color(0xFF123D59), Color(0xFF071827))), RoundedCornerShape(16.dp))
-                                        .border(1.dp, FerinetCyan.copy(alpha = .55f), RoundedCornerShape(16.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Canvas(Modifier.size(35.dp)) {
-                                        val p = Path().apply {
-                                            moveTo(size.width * .5f, size.height * .05f)
-                                            lineTo(size.width * .88f, size.height * .20f)
-                                            lineTo(size.width * .82f, size.height * .62f)
-                                            quadraticTo(size.width * .72f, size.height * .86f, size.width * .5f, size.height * .96f)
-                                            quadraticTo(size.width * .28f, size.height * .86f, size.width * .18f, size.height * .62f)
-                                            lineTo(size.width * .12f, size.height * .20f)
-                                            close()
-                                        }
-                                        drawPath(p, FerinetCyan, style = Stroke(width = 2.dp.toPx()))
-                                    }
-                                    Text("F", color = FerinetText, fontSize = 21.sp, fontWeight = FontWeight.Black)
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text("FERINET", color = FerinetText, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
-                                    Text("SECURE CONNECTION", color = FerinetMuted, fontSize = 9.sp, letterSpacing = 1.4.sp)
-                                }
-                            }
                             Box(
-                                modifier = Modifier.background(
-                                    if (connected) Color(0xFF103A32) else Color(0xFF182A39),
-                                    RoundedCornerShape(30.dp)
-                                ).border(1.dp, if (connected) FerinetGreen.copy(alpha = .5f) else FerinetMuted.copy(alpha = .25f), RoundedCornerShape(30.dp))
-                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                                modifier = Modifier.size(68.dp)
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF123D59), Color(0xFF071827))), RoundedCornerShape(22.dp))
+                                    .border(1.5.dp, FerinetCyan.copy(alpha = .75f), RoundedCornerShape(22.dp)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Canvas(Modifier.size(49.dp)) {
+                                    val p = Path().apply {
+                                        moveTo(size.width * .5f, size.height * .05f)
+                                        lineTo(size.width * .88f, size.height * .20f)
+                                        lineTo(size.width * .82f, size.height * .62f)
+                                        quadraticTo(size.width * .72f, size.height * .86f, size.width * .5f, size.height * .96f)
+                                        quadraticTo(size.width * .28f, size.height * .86f, size.width * .18f, size.height * .62f)
+                                        lineTo(size.width * .12f, size.height * .20f)
+                                        close()
+                                    }
+                                    drawPath(p, FerinetCyan, style = Stroke(width = 2.5.dp.toPx()))
+                                }
+                                Text("F", color = FerinetText, fontSize = 29.sp, fontWeight = FontWeight.Black)
+                            }
+                            Text("FERINET", color = FerinetText, fontSize = 27.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                            Text("SECURE • FAST • PRIVATE", color = FerinetMuted, fontSize = 10.sp, letterSpacing = 2.sp)
+                            Box(
+                                modifier = Modifier.background(if (connected) Color(0xFF103A32) else Color(0xFF182A39), RoundedCornerShape(30.dp))
+                                    .border(1.dp, if (connected) FerinetGreen.copy(alpha = .5f) else FerinetMuted.copy(alpha = .25f), RoundedCornerShape(30.dp))
+                                    .padding(horizontal = 13.dp, vertical = 7.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                     Box(Modifier.size(7.dp).background(if (connected) FerinetGreen else FerinetMuted, CircleShape))
                                     Text(if (connected) "آنلاین" else "آفلاین", color = if (connected) FerinetGreen else FerinetMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
