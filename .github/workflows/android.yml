@@ -98,7 +98,21 @@ jobs:
           text = text.replace(anchor, custom + anchor, 1)
           manifest.write_text(text)
           PY
-          sed -i 's#<string name="app_name" translatable="false">v2rayNG</string>#<string name="app_name" translatable="false">FERINET</string>#' "$APP/res/values/strings.xml"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          res = Path("upstream/v2rayNG/V2rayNG/app/src/main/res")
+          for strings in res.glob("values*/strings.xml"):
+              text = strings.read_text()
+              text, count = re.subn(
+                  r'(<string name="app_name"[^>]*>).*?(</string>)',
+                  r'\\1F E R I N E T\\2',
+                  text,
+                  count=1
+              )
+              if count:
+                  strings.write_text(text)
+          PY
           mkdir -p "$APP/res/drawable"
           cat > "$APP/res/drawable/ferinet_launcher_foreground.xml" <<'XML'
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
