@@ -86,7 +86,7 @@ jobs:
           )
           if removed != 1:
               raise SystemExit("Expected exactly one existing v2rayNG launcher filter")
-          anchor = '        <activity\\n            android:name=".ui.mobile.main.MainActivity"'
+          anchor = "        <activity" + chr(10) + '            android:name=".ui.mobile.main.MainActivity"'
           if text.count(anchor) != 1:
               raise SystemExit("Could not locate upstream MainActivity declaration")
           custom = '''        <activity
