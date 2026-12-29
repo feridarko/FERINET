@@ -182,7 +182,7 @@ jobs:
           if dependency not in s:
               if marker not in s:
                   raise SystemExit("Gradle dependencies block not found")
-              s = s.replace(marker, marker + "\\n" + dependency, 1)
+              s = s.replace(marker, marker + "\n" + dependency, 1)
           p.write_text(s)
           PY
 
