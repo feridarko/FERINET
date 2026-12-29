@@ -1,133 +1,155 @@
-const MAX_BYTES = 2 * 1024 * 1024;
-const TIMEOUT_MS = 15000;
+const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
+const MAX_CONFIGS = 1200;
+const SOURCE_TIMEOUT_MS = 12000;
+
+const DEFAULT_SOURCES = [
+  "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/verified-iran.txt",
+  "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/verified-lite.txt",
+  "https://raw.githubusercontent.com/imnocrew/vpn-configs/master/top100-vless.txt",
+];
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+};
+
+function decodeSubscription(raw) {
+  const text = raw.trim();
+  if (/^(vless|vmess|trojan|ss|shadowsocks):\/\//im.test(text)) {
+    return text;
+  }
+
+  try {
+    const compact = text.replace(/\s+/g, "");
+    const binary = atob(compact);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return text;
+  }
+}
+
+async function fetchSource(sourceUrl) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SOURCE_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(sourceUrl, {
+      method: "GET",
+      headers: {
+        "User-Agent": "FERINET-Subscription-Relay/2.0",
+        Accept: "text/plain,*/*",
+      },
+      redirect: "follow",
+      signal: controller.signal,
+    });
+
+    if (!response.ok) return [];
+    const declaredLength = Number(response.headers.get("content-length") || 0);
+    if (declaredLength > MAX_SOURCE_BYTES) return [];
+
+    const raw = await response.text();
+    if (new TextEncoder().encode(raw).length > MAX_SOURCE_BYTES) return [];
+
+    return decodeSubscription(raw)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => /^(vless|vmess|trojan|ss|shadowsocks):\/\//i.test(line));
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function encodeBase64Utf8(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
 
 export default {
   async fetch(request, env) {
-    const cors = {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, OPTIONS",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    };
-
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: cors });
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
     if (request.method !== "GET") {
       return new Response("Method not allowed", {
         status: 405,
-        headers: { ...cors, Allow: "GET, OPTIONS" },
+        headers: { ...CORS_HEADERS, Allow: "GET, OPTIONS" },
       });
     }
 
     const url = new URL(request.url);
-
     if (url.pathname === "/health") {
-      return new Response("FERINET subscription relay is online", {
+      return new Response("FERINET multi-source subscription relay is online", {
         status: 200,
-        headers: { ...cors, "Content-Type": "text/plain; charset=utf-8" },
+        headers: { ...CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
       });
     }
 
     if (url.pathname !== "/" && url.pathname !== "/subscription") {
-      return new Response("Not found", { status: 404, headers: cors });
+      return new Response("Not found", { status: 404, headers: CORS_HEADERS });
     }
 
-    if (!env.SUB_URL_1) {
-      return new Response("Subscription not configured", {
-        status: 503,
-        headers: cors,
-      });
-    }
-
-    let upstreamUrl;
-    try {
-      upstreamUrl = new URL(env.SUB_URL_1);
-      if (upstreamUrl.protocol !== "https:") {
-        throw new Error("HTTPS required");
-      }
-    } catch {
-      return new Response("Invalid subscription configuration", {
-        status: 500,
-        headers: cors,
-      });
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-
-    try {
-      const upstream = await fetch(upstreamUrl.toString(), {
-        method: "GET",
-        headers: {
-          "User-Agent": "FERINET/1.0",
-          Accept: "*/*",
-        },
-        redirect: "follow",
-        signal: controller.signal,
-      });
-
-      if (!upstream.ok) {
-        return new Response("Upstream subscription error", {
-          status: 502,
-          headers: cors,
-        });
-      }
-
-      const contentLength = Number(upstream.headers.get("content-length") || 0);
-      if (contentLength > MAX_BYTES) {
-        return new Response("Subscription too large", {
-          status: 413,
-          headers: cors,
-        });
-      }
-
-      const source = await upstream.text();
-      if (new TextEncoder().encode(source).length > MAX_BYTES) {
-        return new Response("Subscription too large", {
-          status: 413,
-          headers: cors,
-        });
-      }
-
-      let decoded = source.trim();
+    const sources = [...DEFAULT_SOURCES];
+    if (env.SUB_URL_1) {
       try {
-        decoded = atob(decoded.replace(/\s+/g, ""));
+        const custom = new URL(env.SUB_URL_1);
+        if (custom.protocol === "https:") sources.unshift(custom.toString());
       } catch {
-        // The upstream already returned plain-text subscription content.
+        // Ignore an invalid optional custom source; public sources remain available.
       }
-
-      const configs = decoded
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) =>
-          /^(vless|vmess|trojan|ss|shadowsocks):\/\//i.test(line)
-        );
-
-      const uniqueConfigs = [...new Set(configs)];
-
-      if (uniqueConfigs.length === 0) {
-        return new Response("No valid configurations found", {
-          status: 502,
-          headers: cors,
-        });
-      }
-
-      return new Response(btoa(uniqueConfigs.join("\n")), {
-        status: 200,
-        headers: {
-          ...cors,
-          "Content-Type": "text/plain; charset=utf-8",
-        },
-      });
-    } catch {
-      return new Response("Subscription fetch failed", {
-        status: 502,
-        headers: cors,
-      });
-    } finally {
-      clearTimeout(timer);
     }
+
+    const results = await Promise.all(sources.map(fetchSource));
+    const unique = [];
+    const seen = new Set();
+
+    for (const configs of results) {
+      for (const config of configs) {
+        const normalized = config.replace(/#.*$/, "");
+        if (!seen.has(normalized)) {
+          seen.add(normalized);
+          unique.push(normalized);
+          if (unique.length >= MAX_CONFIGS) break;
+        }
+      }
+      if (unique.length >= MAX_CONFIGS) break;
+    }
+
+    if (unique.length === 0) {
+      return new Response("No working subscription sources returned configurations", {
+        status: 502,
+        headers: CORS_HEADERS,
+      });
+    }
+
+    const named = unique.map((config, index) => `${config}#FERICONF%20${index + 1}`);
+    const payload = encodeBase64Utf8(named.join("\n"));
+    if (new TextEncoder().encode(payload).length > MAX_OUTPUT_BYTES) {
+      return new Response("Combined subscription too large", {
+        status: 413,
+        headers: CORS_HEADERS,
+      });
+    }
+
+    return new Response(payload, {
+      status: 200,
+      headers: {
+        ...CORS_HEADERS,
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-FERINET-Config-Count": String(named.length),
+        "X-FERINET-Source-Count": String(results.filter((items) => items.length > 0).length),
+      },
+    });
   },
 };
