@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.vm.MainViewModel
 
 private val FerinetBackground = Color(0xFF080D17)
@@ -126,12 +127,13 @@ class FerinetMainActivity : MainActivity() {
                                 ) {
                                     Text(if (state.isRunning) "قطع اتصال" else "اتصال VPN", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 }
+                                val currentStatus = state.status
                                 Text(
-                                    when (state.status) {
+                                    when (currentStatus) {
                                         MainStatus.Connected -> "اتصال برقرار است"
                                         MainStatus.Disconnected -> "اتصال برقرار نیست"
                                         MainStatus.Testing -> "در حال بررسی سرور…"
-                                        is MainStatus.TestProgress -> state.status.progress
+                                        is MainStatus.TestProgress -> currentStatus.progress
                                         is MainStatus.ConnectionTest -> "آزمایش سرور انجام شد"
                                     },
                                     color = FerinetMuted,
