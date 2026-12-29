@@ -8,8 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -124,53 +122,22 @@ class FerinetMainActivity : MainActivity() {
         centralSyncInProgress = true
         lifecycleScope.launch {
             try {
-                val content = withContext(Dispatchers.IO) {
-                    val connection = (URL(CENTRAL_SUBSCRIPTION_ENDPOINT).openConnection() as HttpURLConnection)
-                    connection.connectTimeout = 15000
-                    connection.readTimeout = 20000
-                    connection.requestMethod = "GET"
-                    connection.setRequestProperty("Accept", "text/plain, */*")
-                    try {
-                        val code = connection.responseCode
-                        if (code != HttpURLConnection.HTTP_OK) throw IllegalStateException("HTTP $code")
-                        connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    } finally {
-                        connection.disconnect()
+                // Register the fixed Worker URL as a real v2rayNG subscription once.
+                // v2rayNG then owns refresh, parsing, replacement and persistent storage.
+                val alreadyRegistered = withContext(Dispatchers.IO) {
+                    MmkvManager.decodeSubscriptions().any {
+                        it.subscription.url == CENTRAL_SUBSCRIPTION_ENDPOINT
                     }
                 }
-                if (content.isBlank()) throw IllegalStateException("Empty subscription")
-
-                // The central Worker returns a Base64-encoded list of proxy URIs.
-                // Decode it here and assign stable, readable FERICONF names before import.
-                val decoded = android.util.Base64.decode(content.trim(), android.util.Base64.DEFAULT)
-                    .toString(Charsets.UTF_8)
-                var serverNumber = 0
-                val namedConfig = decoded.lineSequence().mapNotNull { rawLine ->
-                    val line = rawLine.trim()
-                    if (line.isEmpty() || line.startsWith("#")) {
-                        line.takeIf { it.isNotEmpty() }
-                    } else if (line.startsWith(
-                            "vless://", ignoreCase = true
-                        ) || line.startsWith("vmess://", ignoreCase = true)
-                        || line.startsWith("trojan://", ignoreCase = true)
-                        || line.startsWith("ss://", ignoreCase = true)
-                        || line.startsWith("ssr://", ignoreCase = true)
-                        || line.startsWith("socks://", ignoreCase = true)
-                        || line.startsWith("http://", ignoreCase = true)
-                    ) {
-                        serverNumber += 1
-                        line.substringBefore("#") + "#FERICONF%20" + serverNumber
-                    } else {
-                        line
-                    }
-                }.joinToString("\n")
-
-                if (serverNumber == 0) throw IllegalStateException("No valid server entries")
-                mainViewModel.onAction(MainAction.ImportBatchConfig(namedConfig))
+                if (alreadyRegistered) {
+                    mainViewModel.onAction(MainAction.UpdateSubscriptions)
+                } else {
+                    mainViewModel.onAction(MainAction.ImportBatchConfig(CENTRAL_SUBSCRIPTION_ENDPOINT))
+                }
             } catch (error: Exception) {
                 Toast.makeText(
                     this@FerinetMainActivity,
-                    "دریافت سرورها انجام نشد؛ اتصال اینترنت را بررسی کن.",
+                    "آماده‌سازی اشتراک مرکزی ناموفق بود: ${error.message ?: error.javaClass.simpleName}",
                     Toast.LENGTH_LONG
                 ).show()
             } finally {
