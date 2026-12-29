@@ -102,6 +102,26 @@ jobs:
           text = text.replace(anchor, custom + anchor, 1)
           manifest.write_text(text)
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          activity = Path("upstream/v2rayNG/V2rayNG/app/src/main/java/com/v2ray/ang/ui/mobile/SubEditActivity.kt")
+          source = activity.read_text()
+          anchor = "        subItem = viewModel.loadSubscription(editSubId)"
+          addition = """        subItem = viewModel.loadSubscription(editSubId)
+                  if (editSubId.isEmpty()) {
+                      intent.getStringExtra("ferinet_subscription_url")
+                          ?.takeIf { it.isNotBlank() }
+                          ?.let { url ->
+                              subItem.url = url
+                              subItem.remarks = "FERINET • اشتراک"
+                              subItem.autoUpdate = true
+                              subItem.updateInterval = 1440
+                          }
+                  }"""
+          if source.count(anchor) != 1:
+              raise SystemExit("Could not locate SubEditActivity subscription initialization")
+          activity.write_text(source.replace(anchor, addition, 1))
+          PY
           sed -i 's#<string name="app_name" translatable="false">v2rayNG</string>#<string name="app_name" translatable="false">FERINET</string>#' "$APP/res/values/strings.xml"
 
       - name: Build FERINET APK
