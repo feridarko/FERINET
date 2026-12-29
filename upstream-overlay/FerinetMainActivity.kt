@@ -327,8 +327,8 @@ class FerinetMainActivity : MainActivity() {
                                         modifier = Modifier.fillMaxWidth().height(56.dp),
                                         shape = RoundedCornerShape(18.dp),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (connected) Color(0xFF6B2638) else FerinetCyan,
-                                            contentColor = if (connected) Color.White else FerinetBackground
+                                            containerColor = if (state.isRunning) Color(0xFF6B2638) else FerinetCyan,
+                                            contentColor = if (state.isRunning) Color.White else FerinetBackground
                                         )
                                     ) {
                                         Text(if (state.isRunning) "قطع اتصال" else if (wireGuardConnected) "تغییر به Xray" else "اتصال امن", fontSize = 16.sp, fontWeight = FontWeight.Black)
