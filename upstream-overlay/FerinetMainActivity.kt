@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +45,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.ui.mobile.SubEditActivity
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.vm.MainViewModel
 
@@ -58,6 +65,8 @@ class FerinetMainActivity : MainActivity() {
         onNavigate: (MainDestination) -> Unit
     ) {
         val state by mainViewModel.uiState.collectAsState()
+        var showSubscriptionDialog by remember { mutableStateOf(false) }
+        var subscriptionUrl by remember { mutableStateOf("") }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = FerinetBackground) {
@@ -180,6 +189,21 @@ class FerinetMainActivity : MainActivity() {
                             }
                         }
 
+                        OutlinedButton(
+                            onClick = { showSubscriptionDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("افزودن اشتراک خصوصی", color = FerinetNeon)
+                        }
+                        OutlinedButton(
+                            onClick = { onAction(MainAction.UpdateSubscriptions) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("به‌روزرسانی سرورها", color = FerinetMuted)
+                        }
+
                         Text("دسترسی سریع", color = FerinetText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             QuickAction("افزودن VLESS", Modifier.weight(1f)) {
@@ -202,6 +226,50 @@ class FerinetMainActivity : MainActivity() {
                         }
                         Spacer(Modifier.height(8.dp))
                         Text("FERINET • Powered by Xray", color = FerinetMuted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth())
+
+                        if (showSubscriptionDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showSubscriptionDialog = false },
+                                title = { Text("افزودن اشتراک خصوصی") },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            "آدرس اشتراک فقط روی همین گوشی وارد و در برنامه ذخیره می‌شود؛ آن را در مخزن عمومی قرار نمی‌دهیم.",
+                                            color = FerinetMuted,
+                                            fontSize = 12.sp
+                                        )
+                                        OutlinedTextField(
+                                            value = subscriptionUrl,
+                                            onValueChange = { subscriptionUrl = it },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            label = { Text("آدرس اشتراک") },
+                                            placeholder = { Text("https://…") },
+                                            singleLine = true
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            val url = subscriptionUrl.trim()
+                                            if (url.startsWith("https://") || url.startsWith("http://")) {
+                                                startActivity(
+                                                    Intent(this@FerinetMainActivity, SubEditActivity::class.java)
+                                                        .putExtra("ferinet_subscription_url", url)
+                                                )
+                                                subscriptionUrl = ""
+                                                showSubscriptionDialog = false
+                                            }
+                                        }
+                                    ) { Text("ادامه") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showSubscriptionDialog = false }) {
+                                        Text("انصراف")
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
