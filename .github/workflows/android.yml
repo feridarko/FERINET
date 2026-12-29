@@ -106,7 +106,7 @@ jobs:
               text = strings.read_text()
               text, count = re.subn(
                   r'(<string name="app_name"[^>]*>).*?(</string>)',
-                  r'\\1F E R I N E T\\2',
+                  lambda m: m.group(1) + 'F E R I N E T' + m.group(2),
                   text,
                   count=1
               )
