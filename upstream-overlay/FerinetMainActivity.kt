@@ -1,14 +1,17 @@
 package com.v2ray.ang.ui.mobile.main
 
+import android.os.Bundle
 import android.widget.Toast
-
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,34 +38,85 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.vm.MainViewModel
 
-private val FerinetBackground = Color(0xFF080D17)
-private val FerinetPanel = Color(0xFF111C2C)
-private val FerinetPanelAlt = Color(0xFF19283B)
-private val FerinetNeon = Color(0xFF35D5FF)
-private val FerinetMuted = Color(0xFF91A4BA)
-private val FerinetText = Color(0xFFF3F8FF)
-private val FerinetGreen = Color(0xFF51D6A0)
+private val FerinetBackground = Color(0xFF030A12)
+private val FerinetPanel = Color(0xFF071827)
+private val FerinetPanelAlt = Color(0xFF0B2434)
+private val FerinetBlue = Color(0xFF168BFF)
+private val FerinetCyan = Color(0xFF00E5F0)
+private val FerinetMuted = Color(0xFF86A9BC)
+private val FerinetText = Color(0xFFEAFBFF)
+private val FerinetGreen = Color(0xFF48F0B4)
+private val FerinetRed = Color(0xFFFF647C)
 private const val CENTRAL_SUBSCRIPTION_ENDPOINT = "https://ferinet-subscription.njferi2.workers.dev/"
+
+private data class TrafficSnapshot(val downloadBytesPerSecond: Float = 0f, val uploadBytesPerSecond: Float = 0f)
 
 class FerinetMainActivity : MainActivity() {
     private var centralSyncInProgress = false
+    private val trafficSnapshot = mutableStateOf(TrafficSnapshot())
+    private val downloadHistory = mutableStateListOf<Float>()
+    private val uploadHistory = mutableStateListOf<Float>()
 
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         syncCentralSubscription()
+        startTrafficMonitor()
+    }
+
+    private fun startTrafficMonitor() {
+        lifecycleScope.launch {
+            var previousSampleAt = System.currentTimeMillis()
+            while (isActive) {
+                delay(1000L)
+                val now = System.currentTimeMillis()
+                val elapsedSeconds = ((now - previousSampleAt).coerceAtLeast(1L)) / 1000f
+                previousSampleAt = now
+
+                val snapshot = if (CoreServiceManager.isRunning()) {
+                    withContext(Dispatchers.IO) {
+                        val stats = CoreServiceManager.queryAllOutboundTrafficStats()
+                        var down = 0L
+                        var up = 0L
+                        stats.forEach { stat ->
+                            if (stat.tag == AppConfig.TAG_BLOCKED) return@forEach
+                            when (stat.direction) {
+                                AppConfig.DOWNLINK -> down += stat.value
+                                AppConfig.UPLINK -> up += stat.value
+                            }
+                        }
+                        TrafficSnapshot(down / elapsedSeconds, up / elapsedSeconds)
+                    }
+                } else {
+                    TrafficSnapshot()
+                }
+
+                trafficSnapshot.value = snapshot
+                downloadHistory.add(snapshot.downloadBytesPerSecond)
+                uploadHistory.add(snapshot.uploadBytesPerSecond)
+                while (downloadHistory.size > 36) downloadHistory.removeAt(0)
+                while (uploadHistory.size > 36) uploadHistory.removeAt(0)
+            }
+        }
     }
 
     private fun syncCentralSubscription() {
@@ -78,9 +132,7 @@ class FerinetMainActivity : MainActivity() {
                     connection.setRequestProperty("Accept", "text/plain, */*")
                     try {
                         val code = connection.responseCode
-                        if (code != HttpURLConnection.HTTP_OK) {
-                            throw IllegalStateException("HTTP $code")
-                        }
+                        if (code != HttpURLConnection.HTTP_OK) throw IllegalStateException("HTTP $code")
                         connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     } finally {
                         connection.disconnect()
@@ -108,15 +160,19 @@ class FerinetMainActivity : MainActivity() {
     ) {
         val state by mainViewModel.uiState.collectAsState()
         val servers by mainViewModel.serversForGroup(state.selectedGroupId).collectAsState()
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        val traffic = trafficSnapshot.value
+        val downSamples = downloadHistory.toList()
+        val upSamples = uploadHistory.toList()
+
+        androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = FerinetBackground) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -124,16 +180,16 @@ class FerinetMainActivity : MainActivity() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("FERINET", color = FerinetText, fontSize = 26.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                                Text("اتصال امن، تجربه‌ای روان", color = FerinetMuted, fontSize = 12.sp)
+                                Text("FERINET", color = FerinetText, fontSize = 27.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                                Text("SECURE • FAST • PRIVATE", color = FerinetCyan, fontSize = 10.sp, letterSpacing = 1.4.sp)
                             }
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .background(FerinetPanelAlt, RoundedCornerShape(16.dp)),
+                                    .background(FerinetPanelAlt, RoundedCornerShape(15.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("F", color = FerinetNeon, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                                Text("F", color = FerinetCyan, fontSize = 29.sp, fontWeight = FontWeight.Black)
                             }
                         }
 
@@ -143,45 +199,47 @@ class FerinetMainActivity : MainActivity() {
                             colors = CardDefaults.cardColors(containerColor = FerinetPanel)
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(13.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text("وضعیت اتصال", color = FerinetMuted, fontSize = 13.sp)
-                                Box(
-                                    modifier = Modifier
-                                        .size(142.dp)
-                                        .background(Color(0xFF10283A), CircleShape)
-                                        .padding(8.dp)
-                                        .background(Color(0xFF15364B), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(if (state.isRunning) "●" else "◉", color = if (state.isRunning) FerinetGreen else FerinetNeon, fontSize = 38.sp)
-                                        Text(if (state.isRunning) "متصل" else "آماده", color = FerinetText, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(190.dp)) {
+                                    Canvas(Modifier.fillMaxSize()) {
+                                        val center = Offset(size.width / 2f, size.height / 2f)
+                                        val maxRadius = size.minDimension / 2f
+                                        drawCircle(FerinetBlue.copy(alpha = 0.12f), radius = maxRadius * 0.96f, center = center, style = Stroke(width = 2.dp.toPx()))
+                                        drawCircle(FerinetCyan.copy(alpha = 0.20f), radius = maxRadius * 0.78f, center = center, style = Stroke(width = 3.dp.toPx()))
+                                        drawCircle(FerinetBlue.copy(alpha = 0.45f), radius = maxRadius * 0.62f, center = center, style = Stroke(width = 2.dp.toPx()))
+                                        drawCircle(FerinetCyan.copy(alpha = 0.10f), radius = maxRadius * 0.49f, center = center)
+                                        drawCircle(if (state.isRunning) FerinetGreen else FerinetCyan, radius = maxRadius * 0.49f, center = center, style = Stroke(width = 2.dp.toPx()))
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("⏻", color = if (state.isRunning) FerinetGreen else FerinetCyan, fontSize = 49.sp, fontWeight = FontWeight.Light)
+                                        Text(if (state.isRunning) "متصل" else "متصل نیست", color = FerinetText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 Text(
-                                    if (state.isRunning) "اتصال VPN برقرار است" else "برای اتصال، سرور خودت را انتخاب کن",
+                                    if (state.isRunning) "تونل امن FERINET فعال است" else "برای شروع، دکمه اتصال را بزن",
                                     color = FerinetMuted,
                                     fontSize = 12.sp
                                 )
                                 Button(
                                     onClick = { onAction(MainAction.ToggleService) },
                                     modifier = Modifier.fillMaxWidth().height(54.dp),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(17.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (state.isRunning) Color(0xFFFF657A) else FerinetNeon,
+                                        containerColor = if (state.isRunning) FerinetRed else FerinetCyan,
                                         contentColor = FerinetBackground
                                     )
                                 ) {
-                                    Text(if (state.isRunning) "قطع اتصال" else "اتصال VPN", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Text(if (state.isRunning) "قطع اتصال" else "اتصال VPN", fontWeight = FontWeight.Black, fontSize = 16.sp)
                                 }
                                 val currentStatus = state.status
                                 Text(
                                     when (currentStatus) {
                                         MainStatus.Connected -> "اتصال برقرار است"
-                                        MainStatus.Disconnected -> "اتصال برقرار نیست"
+                                        MainStatus.Disconnected -> "در انتظار اتصال"
                                         MainStatus.Testing -> "در حال بررسی سرور…"
                                         is MainStatus.TestProgress -> currentStatus.progress
                                         is MainStatus.ConnectionTest -> "آزمایش سرور انجام شد"
@@ -194,22 +252,49 @@ class FerinetMainActivity : MainActivity() {
 
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(22.dp),
                             colors = CardDefaults.cardColors(containerColor = FerinetPanel)
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(15.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("مانیتور زنده ترافیک", color = FerinetText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text("LIVE", color = FerinetCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                }
+                                TrafficChart(downSamples, upSamples)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    SpeedValue("دانلود", "↓", traffic.downloadBytesPerSecond, FerinetCyan)
+                                    SpeedValue("آپلود", "↑", traffic.uploadBytesPerSecond, FerinetBlue)
+                                }
+                            }
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = FerinetPanel)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(15.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("فهرست سرورها", color = FerinetNeon, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text("انتخاب سرور", color = FerinetCyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                 Text(
-                                    "سرور فعال: " + (servers.firstOrNull { it.guid == state.selectedGuid }?.profile?.remarks
-                                        ?: "انتخاب نشده"),
+                                    "سرور فعال: " + (servers.firstOrNull { it.guid == state.selectedGuid }?.profile?.remarks ?: "انتخاب نشده"),
                                     color = FerinetMuted,
                                     fontSize = 12.sp
                                 )
                                 if (servers.isEmpty()) {
-                                    Text("هنوز سروری دریافت نشده است. دریافت و به‌روزرسانی سرورها را بزن.", color = FerinetMuted, fontSize = 12.sp)
+                                    Text("هنوز سروری دریافت نشده است. سرورها را به‌روزرسانی کن.", color = FerinetMuted, fontSize = 12.sp)
                                 } else {
                                     servers.forEach { server ->
                                         OutlinedButton(
@@ -217,26 +302,19 @@ class FerinetMainActivity : MainActivity() {
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(14.dp),
                                             colors = ButtonDefaults.outlinedButtonColors(
-                                                containerColor = if (server.guid == state.selectedGuid) Color(0xFF15364B) else FerinetPanelAlt,
+                                                containerColor = if (server.guid == state.selectedGuid) Color(0xFF103448) else FerinetPanelAlt,
                                                 contentColor = FerinetText
                                             )
                                         ) {
-                                            Column(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalAlignment = Alignment.Start
-                                            ) {
+                                            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                                                 Text(
                                                     server.profile.remarks.ifBlank { "سرور بدون نام" },
-                                                    color = if (server.guid == state.selectedGuid) FerinetNeon else FerinetText,
+                                                    color = if (server.guid == state.selectedGuid) FerinetCyan else FerinetText,
                                                     fontWeight = FontWeight.SemiBold,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
-                                                Text(
-                                                    server.profile.configType.name,
-                                                    color = FerinetMuted,
-                                                    fontSize = 10.sp
-                                                )
+                                                Text(server.profile.configType.name, color = FerinetMuted, fontSize = 10.sp)
                                             }
                                         }
                                     }
@@ -246,22 +324,20 @@ class FerinetMainActivity : MainActivity() {
 
                         OutlinedButton(
                             onClick = { syncCentralSubscription() },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("دریافت و به‌روزرسانی سرورها", color = FerinetNeon)
+                            Text("به‌روزرسانی سرورها", color = FerinetCyan, fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(
                             onClick = { onNavigate(MainDestination.Settings) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Text("تنظیمات FERINET", color = FerinetMuted)
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text("FERINET • Powered by Xray", color = FerinetMuted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth())
-
-
+                        Spacer(Modifier.height(6.dp))
+                        Text("FERINET  •  POWERED BY XRAY", color = FerinetMuted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -270,13 +346,43 @@ class FerinetMainActivity : MainActivity() {
 }
 
 @Composable
-private fun QuickAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.height(52.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = FerinetNeon)
+private fun SpeedValue(label: String, arrow: String, bytesPerSecond: Float, color: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("$arrow $label", color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(formatSpeed(bytesPerSecond), color = FerinetText, fontSize = 17.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+private fun formatSpeed(bytesPerSecond: Float): String {
+    if (bytesPerSecond < 1024f) return String.format(java.util.Locale.US, "%.0f B/s", bytesPerSecond)
+    if (bytesPerSecond < 1024f * 1024f) return String.format(java.util.Locale.US, "%.1f KB/s", bytesPerSecond / 1024f)
+    return String.format(java.util.Locale.US, "%.2f MB/s", bytesPerSecond / (1024f * 1024f))
+}
+
+@Composable
+private fun TrafficChart(download: List<Float>, upload: List<Float>) {
+    Canvas(
+        modifier = Modifier.fillMaxWidth().height(112.dp)
+            .background(Color(0xFF04111D), RoundedCornerShape(14.dp)).padding(8.dp)
     ) {
-        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+        val w = size.width
+        val h = size.height
+        for (i in 1..3) {
+            val y = h * i / 4f
+            drawLine(FerinetMuted.copy(alpha = 0.13f), Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
+        }
+        val maxValue = (download + upload).maxOrNull()?.coerceAtLeast(1024f) ?: 1024f
+        fun makePath(values: List<Float>): Path {
+            val path = Path()
+            if (values.isEmpty()) return path
+            values.forEachIndexed { index, value ->
+                val x = if (values.size == 1) 0f else w * index / (values.size - 1).toFloat()
+                val y = h - (value / maxValue).coerceIn(0f, 1f) * (h * 0.88f) - h * 0.06f
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            return path
+        }
+        drawPath(makePath(download), FerinetCyan, style = Stroke(width = 2.4.dp.toPx()))
+        drawPath(makePath(upload), FerinetBlue, style = Stroke(width = 2.4.dp.toPx()))
     }
 }
