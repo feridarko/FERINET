@@ -326,16 +326,26 @@ class FerinetMainActivity : MainActivity() {
                                         Text(if (showServerList) "بستن فهرست" else "فهرست کانفیگ‌ها (${servers.size})", color = FerinetCyan)
                                     }
                                 }
+                                val selectedServerIndex = servers.indexOfFirst { it.guid == state.selectedGuid }
                                 Text(
-                                    "سرور فعال: " + (servers.firstOrNull { it.guid == state.selectedGuid }?.profile?.remarks ?: "انتخاب نشده"),
+                                    "سرور فعال: " + if (selectedServerIndex >= 0) "FERICONF ${selectedServerIndex + 1}" else "انتخاب نشده",
                                     color = FerinetMuted,
                                     fontSize = 12.sp
                                 )
+                                OutlinedButton(
+                                    onClick = { mainViewModel.testAllRealPing() },
+                                    enabled = servers.isNotEmpty() && !state.isTesting,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FerinetCyan)
+                                ) {
+                                    Text(if (state.isTesting) "در حال تست پینگ..." else "تست پینگ همهٔ کانفیگ‌ها")
+                                }
                                 if (showServerList) {
                                     if (servers.isEmpty()) {
                                         Text("هنوز سروری دریافت نشده است. دکمه به‌روزرسانی سرورها را بزن.", color = FerinetMuted, fontSize = 12.sp)
                                     } else {
-                                        servers.forEach { server ->
+                                        servers.forEachIndexed { index, server ->
                                             OutlinedButton(
                                                 onClick = { onAction(MainAction.SelectServer(server.guid)) },
                                                 modifier = Modifier.fillMaxWidth(),
@@ -347,13 +357,21 @@ class FerinetMainActivity : MainActivity() {
                                             ) {
                                                 Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                                                     Text(
-                                                        server.profile.remarks.ifBlank { "سرور بدون نام" },
+                                                        "FERICONF ${index + 1}",
                                                         color = if (server.guid == state.selectedGuid) FerinetCyan else FerinetText,
                                                         fontWeight = FontWeight.SemiBold,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
-                                                    Text(server.profile.configType.name, color = FerinetMuted, fontSize = 10.sp)
+                                                    Text(
+                                                        server.profile.configType.name + "  •  " + when {
+                                                            server.testDelayMillis > 0L -> "${server.testDelayMillis} ms"
+                                                            server.testDelayMillis < 0L -> "پینگ ناموفق"
+                                                            else -> "پینگ: تست‌نشده"
+                                                        },
+                                                        color = FerinetMuted,
+                                                        fontSize = 10.sp
+                                                    )
                                                 }
                                             }
                                         }
