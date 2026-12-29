@@ -68,6 +68,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Compile FERINET custom UI source
+        run: |
+          chmod +x gradlew
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          ./gradlew :app:assembleDebug
+
       - name: Brand app label
         run: |
           sed -i 's#<string name="app_name" translatable="false">v2rayNG</string>#<string name="app_name" translatable="false">FERINET</string>#' upstream/v2rayNG/V2rayNG/app/src/main/res/values/strings.xml
