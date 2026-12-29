@@ -1,9 +1,14 @@
 package com.ferinet
 
+import android.app.Activity
+import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
 import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,6 +51,16 @@ private fun FerinetApp() {
     var servers by remember { mutableStateOf(listOf<String>()) }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val vpnPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        status = if (result.resultCode == Activity.RESULT_OK) {
+            "اجازهٔ سیستم VPN تأیید شد؛ برای اتصال واقعی هنوز هسته Xray و تونل داده لازم است."
+        } else {
+            "اجازهٔ VPN داده نشد؛ اتصال شروع نشد."
+        }
+    }
 
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -61,8 +77,13 @@ private fun FerinetApp() {
                         Text(status)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = {
-                                status = "اتصال هنوز فعال نیست؛ هسته Xray و سرویس VPN باید اضافه شوند."
-                            }) { Text("اتصال") }
+                                val permissionIntent: Intent? = VpnService.prepare(context)
+                                if (permissionIntent == null) {
+                                    status = "اجازهٔ سیستم VPN قبلاً تأیید شده؛ هسته Xray و تونل داده هنوز لازم‌اند."
+                                } else {
+                                    vpnPermissionLauncher.launch(permissionIntent)
+                                }
+                            }) { Text("آماده‌سازی VPN") }
                             TextButton(onClick = { status = "قطع شده" }) { Text("قطع") }
                         }
                     }
