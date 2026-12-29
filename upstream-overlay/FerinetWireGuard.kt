@@ -295,11 +295,16 @@ internal object FerinetWireGuard {
         val rawMax = sizes?.getOrNull(1) ?: p["jmax"]?.toIntOrNull() ?: 70
         val safeMin = minOf(rawMin.coerceIn(1, 1200), rawMax.coerceIn(2, 1280) - 1).coerceAtLeast(1)
         val safeMax = maxOf(rawMax.coerceIn(2, 1280), rawMin.coerceIn(1, 1200) + 1)
+        val addressValue = addresses.joinToString(", ")
+        val dnsValue = (dns.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }).joinToString(", ")
+        val endpointHost = if (host.contains(':')) "[$host]" else host
+        val keepaliveValue = (p["keepalive"] ?: p["persistent_keepalive"])
+            ?.toIntOrNull()?.coerceIn(0, 65535) ?: 25
         val config = buildString {
             appendLine("[Interface]")
-            appendLine("PrivateKey = $privateKey")
-            appendLine("Address = ${addresses.joinToString(", ")}")
-            appendLine("DNS = ${(dns.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }).joinToString(", ")}")
+            appendLine("PrivateKey = " + privateKey)
+            appendLine("Address = " + addressValue)
+            appendLine("DNS = " + dnsValue)
             p["mtu"]?.toIntOrNull()?.takeIf { it in 576..1500 }?.let { appendLine("MTU = $it") }
             jc?.let {
                 appendLine("Jc = $it")
@@ -314,8 +319,8 @@ internal object FerinetWireGuard {
             appendLine("PublicKey = $pub")
             (p["presharedkey"] ?: p["psk"])?.takeIf { keyOk(it) }?.let { appendLine("PresharedKey = $it") }
             appendLine("AllowedIPs = 0.0.0.0/0, ::/0")
-            appendLine("Endpoint = ${if (host.contains(':')) "[$host]" else host}:$port")
-            appendLine("PersistentKeepalive = ${(p["keepalive"] ?: p["persistent_keepalive"])?.toIntOrNull()?.coerceIn(0, 65535) ?: 25}")
+            appendLine("Endpoint = " + endpointHost + ":" + port)
+            appendLine("PersistentKeepalive = " + keepaliveValue)
         }
         Candidate(name.ifBlank { host }, config)
         } catch (_: Exception) { null }
