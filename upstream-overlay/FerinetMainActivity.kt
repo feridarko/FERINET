@@ -1,10 +1,13 @@
 package com.v2ray.ang.ui.mobile.main
 
 import android.os.Bundle
+import android.app.Activity
+import android.net.VpnService
 import android.net.TrafficStats
 import android.os.Process
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
+import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -110,6 +113,21 @@ class FerinetMainActivity : MainActivity() {
     private val downloadHistory = mutableStateListOf<Float>()
     private val uploadHistory = mutableStateListOf<Float>()
     private val serverCountryFlags = mutableStateMapOf<String, String>()
+    private val wireGuardPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            lifecycleScope.launch { FerinetWireGuard.toggle(applicationContext) }
+        } else {
+            Toast.makeText(this, "اجازهٔ اتصال VPN داده نشد.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startWireGuardConnection() {
+        val permissionIntent = VpnService.prepare(this)
+        if (permissionIntent != null) wireGuardPermissionRequest.launch(permissionIntent)
+        else lifecycleScope.launch { FerinetWireGuard.toggle(applicationContext) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -414,7 +432,7 @@ class FerinetMainActivity : MainActivity() {
                                 confirmButton = {
                                     TextButton(onClick = {
                                         showWireGuardNotice = false
-                                        lifecycleScope.launch { FerinetWireGuard.toggle(this@FerinetMainActivity) }
+                                        startWireGuardConnection()
                                     }) { Text("ادامه و اتصال") }
                                 },
                                 dismissButton = {
