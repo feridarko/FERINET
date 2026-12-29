@@ -138,6 +138,27 @@ jobs:
           </adaptive-icon>
           XML
 
+      - name: Share Xray traffic sampling with FERINET UI
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("upstream/v2rayNG/V2rayNG/app/src/main/java/com/v2ray/ang/handler/NotificationManager.kt")
+          s = p.read_text()
+          marker = "    private var lastQueryTime = 0L\\n"
+          addition = "    @Volatile private var externalTrafficMonitorEnabled = false\\n\\n    /** FERINET reads Xray's reset-on-query counters while its dashboard is visible. */\\n    fun setExternalTrafficMonitorEnabled(enabled: Boolean) {\\n        externalTrafficMonitorEnabled = enabled\\n        if (enabled) {\\n            stopSpeedNotification()\\n        } else if (CoreServiceManager.isRunning()) {\\n            startSpeedNotification()\\n        }\\n    }\\n\\n"
+          if "setExternalTrafficMonitorEnabled" not in s:
+              if marker not in s:
+                  raise SystemExit("NotificationManager insertion point not found")
+              s = s.replace(marker, marker + addition, 1)
+          old = "        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return\\n"
+          new = "        if (externalTrafficMonitorEnabled) return\\n        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return\\n"
+          if old in s:
+              s = s.replace(old, new, 1)
+          elif new not in s:
+              raise SystemExit("Notification speed guard not found")
+          p.write_text(s)
+          PY
+
       - name: Build FERINET APK
         working-directory: upstream/v2rayNG/V2rayNG
         run: |
