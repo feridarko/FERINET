@@ -68,15 +68,42 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Compile FERINET custom UI source
+      - name: Install FERINET launcher UI
         run: |
-          chmod +x gradlew
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          ./gradlew :app:assembleDebug
-
-      - name: Brand app label
-        run: |
-          sed -i 's#<string name="app_name" translatable="false">v2rayNG</string>#<string name="app_name" translatable="false">FERINET</string>#' upstream/v2rayNG/V2rayNG/app/src/main/res/values/strings.xml
+          APP="upstream/v2rayNG/V2rayNG/app/src/main"
+          mkdir -p "$APP/java/com/v2ray/ang/ui/mobile/main"
+          cp upstream-overlay/FerinetMainActivity.kt "$APP/java/com/v2ray/ang/ui/mobile/main/FerinetMainActivity.kt"
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("upstream/v2rayNG/V2rayNG/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          launcher = """            <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+          """
+          if text.count(launcher) != 1:
+              raise SystemExit("Expected exactly one existing v2rayNG launcher filter")
+          text = text.replace(launcher, "", 1)
+          anchor = """        <activity
+                  android:name=".ui.mobile.main.MainActivity"
+          """
+          if text.count(anchor) != 1:
+              raise SystemExit("Could not locate upstream MainActivity declaration")
+          custom = """        <activity
+                  android:name=".ui.mobile.main.FerinetMainActivity"
+                  android:exported="true"
+                  android:launchMode="singleTask">
+                  <intent-filter>
+                      <action android:name="android.intent.action.MAIN" />
+                      <category android:name="android.intent.category.LAUNCHER" />
+                  </intent-filter>
+              </activity>
+          """
+          text = text.replace(anchor, custom + anchor, 1)
+          manifest.write_text(text)
+          PY
+          sed -i 's#<string name="app_name" translatable="false">v2rayNG</string>#<string name="app_name" translatable="false">FERINET</string>#' "$APP/res/values/strings.xml"
 
       - name: Build FERINET APK
         working-directory: upstream/v2rayNG/V2rayNG
