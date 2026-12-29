@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NotificationManager as V2rayNotificationManager
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.vm.MainViewModel
 
@@ -82,8 +83,15 @@ class FerinetMainActivity : MainActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // This screen owns the destructive Xray traffic-counter reads while visible.
+        V2rayNotificationManager.setExternalTrafficMonitorEnabled(true)
         syncCentralSubscription()
         startTrafficMonitor()
+    }
+
+    override fun onDestroy() {
+        V2rayNotificationManager.setExternalTrafficMonitorEnabled(false)
+        super.onDestroy()
     }
 
     private fun startTrafficMonitor() {
