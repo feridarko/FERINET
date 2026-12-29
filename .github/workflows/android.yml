@@ -1,10 +1,6 @@
 name: Build FERINET Android VPN
 
 on:
-  push:
-    paths:
-      - 'upstream-overlay/FerinetMainActivity.kt'
-      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
