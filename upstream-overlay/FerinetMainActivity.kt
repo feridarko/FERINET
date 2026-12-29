@@ -163,7 +163,7 @@ class FerinetMainActivity : MainActivity() {
                     } else {
                         line
                     }
-                }.joinToString("\\n")
+                }.joinToString("\n")
 
                 if (serverNumber == 0) throw IllegalStateException("No valid server entries")
                 mainViewModel.onAction(MainAction.ImportBatchConfig(namedConfig))
