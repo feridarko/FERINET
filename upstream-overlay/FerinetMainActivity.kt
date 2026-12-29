@@ -127,15 +127,15 @@ class FerinetMainActivity : MainActivity() {
             try {
                 // Register the fixed Worker URL as a real v2rayNG subscription once.
                 // v2rayNG then owns refresh, parsing, replacement and persistent storage.
-                val alreadyRegistered = withContext(Dispatchers.IO) {
-                    MmkvManager.decodeSubscriptions().any {
+                val centralSubscriptionId = withContext(Dispatchers.IO) {
+                    MmkvManager.decodeSubscriptions().firstOrNull {
                         it.subscription.url == CENTRAL_SUBSCRIPTION_ENDPOINT
-                    }
+                    }?.guid
                 }
-                if (alreadyRegistered) {
-                    // Refresh every subscription, including the central one,
-                    // instead of only refreshing whichever group was selected.
-                    mainViewModel.onAction(MainAction.SelectGroup(""))
+                if (centralSubscriptionId != null) {
+                    // Select the actual central subscription group before updating it.
+                    // Selecting the blank "All" group is not reliable when that tab is disabled.
+                    mainViewModel.onAction(MainAction.SelectGroup(centralSubscriptionId))
                     mainViewModel.onAction(MainAction.UpdateSubscriptions)
                 } else {
                     mainViewModel.onAction(MainAction.ImportBatchConfig(CENTRAL_SUBSCRIPTION_ENDPOINT))
