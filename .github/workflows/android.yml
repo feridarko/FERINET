@@ -144,14 +144,27 @@ jobs:
           from pathlib import Path
           p = Path("upstream/v2rayNG/V2rayNG/app/src/main/java/com/v2ray/ang/handler/NotificationManager.kt")
           s = p.read_text()
-          marker = "    private var lastQueryTime = 0L\\n"
-          addition = "    @Volatile private var externalTrafficMonitorEnabled = false\\n\\n    /** FERINET reads Xray's reset-on-query counters while its dashboard is visible. */\\n    fun setExternalTrafficMonitorEnabled(enabled: Boolean) {\\n        externalTrafficMonitorEnabled = enabled\\n        if (enabled) {\\n            stopSpeedNotification()\\n        } else if (CoreServiceManager.isRunning()) {\\n            startSpeedNotification()\\n        }\\n    }\\n\\n"
+          marker = "    private var lastQueryTime = 0L"
+          addition = """
+              @Volatile private var externalTrafficMonitorEnabled = false
+
+              /** FERINET owns reset-on-query Xray counters while its dashboard is visible. */
+              fun setExternalTrafficMonitorEnabled(enabled: Boolean) {
+                  externalTrafficMonitorEnabled = enabled
+                  if (enabled) {
+                      stopSpeedNotification()
+                  } else if (CoreServiceManager.isRunning()) {
+                      startSpeedNotification()
+                  }
+              }
+
+          """
           if "setExternalTrafficMonitorEnabled" not in s:
               if marker not in s:
                   raise SystemExit("NotificationManager insertion point not found")
               s = s.replace(marker, marker + addition, 1)
-          old = "        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return\\n"
-          new = "        if (externalTrafficMonitorEnabled) return\\n        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return\\n"
+          old = "        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return"
+          new = "        if (externalTrafficMonitorEnabled) return\n" + old
           if old in s:
               s = s.replace(old, new, 1)
           elif new not in s:
