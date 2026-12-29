@@ -36,10 +36,12 @@ notices and corresponding-source availability.
 
 The Android build includes the embeddable AmneziaWG tunnel engine
 (`com.zaneschepke:amneziawg-android:2.3.7`, Apache-2.0) alongside the
-existing Xray engine. The FERINET dashboard has a separate quick-connect
-action. It fetches a community-maintained public configuration bundle,
-parses WireGuard URI entries, tries candidates one at a time, and accepts a
-candidate only after an HTTPS connectivity probe returns HTTP 204.
+existing Xray engine. The FERINET dashboard has a separate quick-connect action. It fetches
+community-maintained public configuration lists, parses WireGuard URI
+entries, tries candidates one at a time, and accepts a candidate only after
+both a real WireGuard handshake and an HTTPS connectivity probe (HTTP 204).
+It monitors the active tunnel and tries the next candidate automatically if
+the connection stops responding.
 
 Only one Android VPN interface can be active at a time. Starting AmneziaWG
 therefore stops the active Xray service first; choosing Xray from the main
