@@ -132,6 +132,9 @@ class FerinetMainActivity : MainActivity() {
                     }
                 }
                 if (alreadyRegistered) {
+                    // Refresh every subscription, including the central one,
+                    // instead of only refreshing whichever group was selected.
+                    mainViewModel.onAction(MainAction.SelectGroup(""))
                     mainViewModel.onAction(MainAction.UpdateSubscriptions)
                 } else {
                     mainViewModel.onAction(MainAction.ImportBatchConfig(CENTRAL_SUBSCRIPTION_ENDPOINT))
