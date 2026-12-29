@@ -30,3 +30,21 @@ The workflow build is an upstream-based functional VPN client with FERINET
 branding. It is not yet a full migration of every FERINET-specific screen or
 feature. Do not publish binaries without preserving the applicable license
 notices and corresponding-source availability.
+
+
+## Independent WireGuard / AmneziaWG quick connect
+
+The Android build includes the embeddable AmneziaWG tunnel engine
+(`com.zaneschepke:amneziawg-android:2.3.7`, Apache-2.0) alongside the
+existing Xray engine. The FERINET dashboard has a separate quick-connect
+action. It fetches a community-maintained public configuration bundle,
+parses WireGuard URI entries, tries candidates one at a time, and accepts a
+candidate only after an HTTPS connectivity probe returns HTTP 204.
+
+Only one Android VPN interface can be active at a time. Starting AmneziaWG
+therefore stops the active Xray service first; choosing Xray from the main
+button stops AmneziaWG before starting Xray.
+
+Public configurations are supplied by third parties and may be unreliable
+or untrusted. FERINET does not operate those servers or guarantee privacy,
+uptime, or free access. Users are shown a warning before the first connection.
