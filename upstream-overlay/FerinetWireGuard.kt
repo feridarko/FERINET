@@ -1,6 +1,7 @@
 package com.v2ray.ang.ui.mobile.main
 
 import android.content.Context
+import android.util.Base64
 import com.v2ray.ang.core.CoreServiceManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -18,7 +19,6 @@ import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
-import java.util.Base64
 
 internal object FerinetWireGuard {
     enum class Phase { IDLE, FETCHING, CONNECTING, CONNECTED, FAILED }
@@ -140,7 +140,7 @@ internal object FerinetWireGuard {
 
     private fun parse(input: String): List<Candidate> {
         val body = if (input.contains("wireguard://", true)) input else
-            runCatching { String(Base64.getMimeDecoder().decode(input.trim()), Charsets.UTF_8) }.getOrDefault(input)
+            runCatching { String(Base64.decode(input.trim(), Base64.DEFAULT), Charsets.UTF_8) }.getOrDefault(input)
         val seen = HashSet<String>()
         return body.lineSequence().mapNotNull { line ->
             val s = line.trim()
@@ -222,7 +222,7 @@ internal object FerinetWireGuard {
         URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
     }.getOrDefault(s)
 
-    private fun keyOk(s: String) = runCatching { Base64.getDecoder().decode(s).size == 32 }.getOrDefault(false)
+    private fun keyOk(s: String) = runCatching { Base64.decode(s, Base64.DEFAULT).size == 32 }.getOrDefault(false)
 
     private fun probe(): Long {
         val start = System.currentTimeMillis()
