@@ -40,6 +40,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -66,6 +68,9 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.NotificationManager as V2rayNotificationManager
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.vm.MainViewModel
+import java.net.InetAddress
+import java.net.URL
+import org.json.JSONObject
 
 private val FerinetBackground = Color(0xFF030A12)
 private val FerinetPanel = Color(0xFF071827)
@@ -80,11 +85,29 @@ private const val CENTRAL_SUBSCRIPTION_ENDPOINT = "https://ferinet-subscription.
 
 private data class TrafficSnapshot(val downloadBytesPerSecond: Float = 0f, val uploadBytesPerSecond: Float = 0f)
 
+private fun countryFlag(code: String?): String {
+    val value = code?.uppercase(java.util.Locale.ROOT) ?: return "🌐"
+    if (value.length != 2 || !value.all { it in 'A'..'Z' }) return "🌐"
+    return String(Character.toChars(0x1F1E6 + value[0] - 'A')) + String(Character.toChars(0x1F1E6 + value[1] - 'A'))
+}
+
+private fun lookupServerCountry(host: String): String? {
+    return try {
+        val ip = InetAddress.getByName(host).hostAddress ?: return null
+        val connection = URL("https://ipwho.is/$ip").openConnection()
+        connection.connectTimeout = 5000
+        connection.readTimeout = 5000
+        val json = JSONObject(connection.getInputStream().bufferedReader().use { it.readText() })
+        if (json.optBoolean("success")) json.optString("country_code").takeIf { it.length == 2 } else null
+    } catch (_: Exception) { null }
+}
+
 class FerinetMainActivity : MainActivity() {
     private var centralSyncInProgress = false
     private val trafficSnapshot = mutableStateOf(TrafficSnapshot())
     private val downloadHistory = mutableStateListOf<Float>()
     private val uploadHistory = mutableStateListOf<Float>()
+    private val serverCountryFlags = mutableStateMapOf<String, String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -194,6 +217,15 @@ class FerinetMainActivity : MainActivity() {
         val upSamples = uploadHistory.toList()
         var showServerList by remember { mutableStateOf(true) }
         val connected = state.isRunning
+        LaunchedEffect(servers) {
+            servers.forEach { server ->
+                val host = server.profile.address.trim()
+                if (host.isNotEmpty() && !serverCountryFlags.containsKey(server.guid)) {
+                    val code = withContext(Dispatchers.IO) { lookupServerCountry(host) }
+                    serverCountryFlags[server.guid] = countryFlag(code)
+                }
+            }
+        }
 
         androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             MaterialTheme {
@@ -424,7 +456,9 @@ class FerinetMainActivity : MainActivity() {
                                                     Text("FERICONF ${index + 1}", color = if (selected) FerinetCyan else FerinetText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                                     Text(server.profile.configType.name, color = FerinetMuted, fontSize = 9.sp)
                                                 }
-                                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                                    Text(serverCountryFlags[server.guid] ?: "🌐", fontSize = 23.sp)
+                                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(
                                                         when {
                                                             server.testDelayMillis > 0L -> "${server.testDelayMillis} ms"
@@ -439,6 +473,7 @@ class FerinetMainActivity : MainActivity() {
                                                         fontWeight = FontWeight.Bold, fontSize = 11.sp
                                                     )
                                                     Text(if (selected) "سرور فعال" else "انتخاب سرور", color = FerinetMuted, fontSize = 9.sp)
+                                                    }
                                                 }
                                             }
                                         }
