@@ -3,7 +3,12 @@ package com.v2ray.ang.ui.mobile.main
 import android.content.Context
 import android.util.Base64
 import com.v2ray.ang.core.CoreServiceManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +38,10 @@ internal object FerinetWireGuard {
     private data class Candidate(val name: String, val config: String)
 
     private val mutex = Mutex()
+    private val monitorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var monitorJob: Job? = null
+    private var candidatePool: List<Candidate> = emptyList()
+    private var activeCandidateIndex = -1
     private val mutable = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = mutable
     private var backend: GoBackend? = null
@@ -61,7 +70,6 @@ internal object FerinetWireGuard {
     private suspend fun connectInternal(context: Context) {
         mutable.value = UiState(Phase.FETCHING, "دریافت سرورهای عمومی…")
         try {
-            // Fetch and validate the pool before interrupting an existing Xray connection.
             val pools = MutableList<List<Candidate>?>(SOURCES.size) { null }
             SOURCES.forEachIndexed { index, source ->
                 try {
@@ -78,7 +86,10 @@ internal object FerinetWireGuard {
                 else -> (primary.take(20) + backup.take(10)).distinctBy { it.config }.take(30)
             }
             check(candidates.isNotEmpty()) { "از هیچ‌کدام از منابع عمومی کانفیگ WireGuard معتبر دریافت نشد." }
+            candidatePool = candidates
+            activeCandidateIndex = -1
 
+            // Do not interrupt Xray until at least one usable public config has been downloaded.
             if (CoreServiceManager.isRunning()) {
                 val control = CoreServiceManager.serviceControl?.get()
                     ?: error("سرویس Xray در دسترس نیست.")
@@ -90,48 +101,124 @@ internal object FerinetWireGuard {
                 delay(500)
             }
 
-            val engine = backend ?: GoBackend(context, NoopTunnelActionHandler()).also { backend = it }
-            candidates.forEachIndexed { index, candidate ->
-                mutable.value = UiState(
-                    Phase.CONNECTING,
-                    "آزمایش سرور ${index + 1} از ${candidates.size}",
-                    candidate.name, tried = index + 1, total = candidates.size
-                )
-                try {
-                    val config = Config.parse(BufferedReader(StringReader(candidate.config)))
-                    withContext(Dispatchers.IO) { engine.setState(tunnel, Tunnel.State.UP, config) }
-                    delay(2500)
-                    val hasHandshake = withContext(Dispatchers.IO) {
-                        val stats = engine.getStatistics(tunnel)
-                        stats.peers().any { key ->
-                            (stats.peer(key)?.latestHandshakeEpochMillis() ?: 0L) > 0L
-                        }
-                    }
-                    if (!hasHandshake) {
-                        withContext(Dispatchers.IO) { engine.setState(tunnel, Tunnel.State.DOWN, null) }
-                        return@forEachIndexed
-                    }
-                    val latency = withContext(Dispatchers.IO) { probe() }
-                    if (latency >= 0) {
-                        mutable.value = UiState(
-                            Phase.CONNECTED, "اتصال برقرار شد و اینترنت آزمایش شد.",
-                            candidate.name, latency, index + 1, candidates.size
-                        )
-                        return
-                    }
-                    withContext(Dispatchers.IO) { engine.setState(tunnel, Tunnel.State.DOWN, null) }
-                } catch (_: Exception) {
-                    withContext(Dispatchers.IO) { runCatching { engine.setState(tunnel, Tunnel.State.DOWN, null) } }
-                }
+            check(tryCandidates(context, candidatePool, 0)) {
+                "هیچ سرور عمومی WireGuard پس از بررسی Handshake و اینترنت قابل‌استفاده نبود."
             }
-            error("هیچ‌یک از ${candidates.size} سرور بررسی‌شده اینترنت قابل‌استفاده نداشت.")
+            startHealthMonitor(context)
         } catch (e: Exception) {
-            withContext(Dispatchers.IO) { runCatching { backend?.setState(tunnel, Tunnel.State.DOWN, null) } }
+            monitorJob?.cancel()
+            monitorJob = null
+            withContext(Dispatchers.IO) {
+                runCatching { backend?.setState(tunnel, Tunnel.State.DOWN, null) }
+            }
             mutable.value = UiState(Phase.FAILED, e.message ?: "اتصال WireGuard ناموفق بود.")
         }
     }
 
+    private suspend fun tryCandidates(
+        context: Context,
+        candidates: List<Candidate>,
+        startIndex: Int
+    ): Boolean {
+        val engine = backend ?: withContext(Dispatchers.IO) {
+            GoBackend(context, NoopTunnelActionHandler())
+        }.also { backend = it }
+
+        for (index in startIndex until candidates.size) {
+            val candidate = candidates[index]
+            mutable.value = UiState(
+                Phase.CONNECTING,
+                "آزمایش سرور ${index + 1} از ${candidates.size}",
+                candidate.name,
+                tried = index + 1,
+                total = candidates.size
+            )
+            try {
+                val config = withContext(Dispatchers.IO) {
+                    Config.parse(BufferedReader(StringReader(candidate.config)))
+                }
+                withContext(Dispatchers.IO) {
+                    engine.setState(tunnel, Tunnel.State.UP, config)
+                }
+                delay(2500)
+                val hasHandshake = withContext(Dispatchers.IO) {
+                    val stats = engine.getStatistics(tunnel)
+                    stats.peers().any { key ->
+                        (stats.peer(key)?.latestHandshakeEpochMillis() ?: 0L) > 0L
+                    }
+                }
+                if (!hasHandshake) {
+                    withContext(Dispatchers.IO) {
+                        engine.setState(tunnel, Tunnel.State.DOWN, null)
+                    }
+                    continue
+                }
+                val latency = withContext(Dispatchers.IO) { probe() }
+                if (latency >= 0) {
+                    activeCandidateIndex = index
+                    mutable.value = UiState(
+                        Phase.CONNECTED,
+                        "اتصال برقرار شد و Handshake و اینترنت تأیید شدند.",
+                        candidate.name,
+                        latency,
+                        index + 1,
+                        candidates.size
+                    )
+                    return true
+                }
+                withContext(Dispatchers.IO) {
+                    engine.setState(tunnel, Tunnel.State.DOWN, null)
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.IO) {
+                    runCatching { engine.setState(tunnel, Tunnel.State.DOWN, null) }
+                }
+            }
+        }
+        return false
+    }
+
+    private fun startHealthMonitor(context: Context) {
+        monitorJob?.cancel()
+        monitorJob = monitorScope.launch {
+            while (isActive) {
+                delay(20000)
+                val healthy = try {
+                    val stats = backend?.getStatistics(tunnel)
+                    val handshake = stats != null && stats.peers().any { key ->
+                        (stats.peer(key)?.latestHandshakeEpochMillis() ?: 0L) > 0L
+                    }
+                    handshake && probe() >= 0
+                } catch (_: Exception) {
+                    false
+                }
+                if (!healthy) {
+                    mutex.withLock {
+                        if (mutable.value.phase != Phase.CONNECTED) return@withLock
+                        mutable.value = mutable.value.copy(
+                            phase = Phase.CONNECTING,
+                            message = "اتصال سرور قطع شده؛ در حال تعویض خودکار…"
+                        )
+                        withContext(Dispatchers.IO) {
+                            runCatching { backend?.setState(tunnel, Tunnel.State.DOWN, null) }
+                        }
+                        val next = activeCandidateIndex + 1
+                        if (!tryCandidates(context, candidatePool, next)) {
+                            mutable.value = UiState(
+                                Phase.FAILED,
+                                "سرورهای باقی‌مانده هم پاسخ‌گو نبودند؛ دوباره تلاش کن."
+                            )
+                            return@launch
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private suspend fun disconnectInternal() {
+        monitorJob?.cancel()
+        monitorJob = null
         mutable.value = mutable.value.copy(phase = Phase.CONNECTING, message = "در حال قطع WireGuard…")
         try {
             withContext(Dispatchers.IO) { backend?.setState(tunnel, Tunnel.State.DOWN, null) }
