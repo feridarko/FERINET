@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -158,6 +159,7 @@ class FerinetMainActivity : MainActivity() {
         val traffic = trafficSnapshot.value
         val downSamples = downloadHistory.toList()
         val upSamples = uploadHistory.toList()
+        var showServerList by remember { mutableStateOf(true) }
 
         androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             MaterialTheme {
@@ -282,34 +284,48 @@ class FerinetMainActivity : MainActivity() {
                                 modifier = Modifier.fillMaxWidth().padding(15.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("انتخاب سرور", color = FerinetCyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("انتخاب سرور", color = FerinetCyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    OutlinedButton(
+                                        onClick = { showServerList = !showServerList },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text(if (showServerList) "بستن فهرست" else "فهرست کانفیگ‌ها (${servers.size})", color = FerinetCyan)
+                                    }
+                                }
                                 Text(
                                     "سرور فعال: " + (servers.firstOrNull { it.guid == state.selectedGuid }?.profile?.remarks ?: "انتخاب نشده"),
                                     color = FerinetMuted,
                                     fontSize = 12.sp
                                 )
-                                if (servers.isEmpty()) {
-                                    Text("هنوز سروری دریافت نشده است. سرورها را به‌روزرسانی کن.", color = FerinetMuted, fontSize = 12.sp)
-                                } else {
-                                    servers.forEach { server ->
-                                        OutlinedButton(
-                                            onClick = { onAction(MainAction.SelectServer(server.guid)) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = ButtonDefaults.outlinedButtonColors(
-                                                containerColor = if (server.guid == state.selectedGuid) Color(0xFF103448) else FerinetPanelAlt,
-                                                contentColor = FerinetText
-                                            )
-                                        ) {
-                                            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
-                                                Text(
-                                                    server.profile.remarks.ifBlank { "سرور بدون نام" },
-                                                    color = if (server.guid == state.selectedGuid) FerinetCyan else FerinetText,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                if (showServerList) {
+                                    if (servers.isEmpty()) {
+                                        Text("هنوز سروری دریافت نشده است. دکمه به‌روزرسانی سرورها را بزن.", color = FerinetMuted, fontSize = 12.sp)
+                                    } else {
+                                        servers.forEach { server ->
+                                            OutlinedButton(
+                                                onClick = { onAction(MainAction.SelectServer(server.guid)) },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = if (server.guid == state.selectedGuid) Color(0xFF103448) else FerinetPanelAlt,
+                                                    contentColor = FerinetText
                                                 )
-                                                Text(server.profile.configType.name, color = FerinetMuted, fontSize = 10.sp)
+                                            ) {
+                                                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                                                    Text(
+                                                        server.profile.remarks.ifBlank { "سرور بدون نام" },
+                                                        color = if (server.guid == state.selectedGuid) FerinetCyan else FerinetText,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(server.profile.configType.name, color = FerinetMuted, fontSize = 10.sp)
+                                                }
                                             }
                                         }
                                     }
