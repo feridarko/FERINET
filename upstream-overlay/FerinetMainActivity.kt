@@ -380,11 +380,11 @@ class FerinetMainActivity : MainActivity() {
                                 if (wireGuard.serverName.isNotBlank()) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text(wireGuard.serverName, color = FerinetText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (wireGuard.latencyMs >= 0) Text("\${wireGuard.latencyMs} ms", color = FerinetGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        if (wireGuard.latencyMs >= 0) Text("${wireGuard.latencyMs} ms", color = FerinetGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (wireGuard.phase == FerinetWireGuard.Phase.CONNECTING && wireGuard.total > 0) {
-                                    Text("\${wireGuard.tried} / \${wireGuard.total}", color = FerinetCyan, fontSize = 10.sp)
+                                    Text("${wireGuard.tried} / ${wireGuard.total}", color = FerinetCyan, fontSize = 10.sp)
                                 }
                                 Button(
                                     onClick = {
