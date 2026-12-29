@@ -61,7 +61,7 @@ internal object FerinetWireGuard {
             if (CoreServiceManager.isRunning()) {
                 val control = CoreServiceManager.serviceControl?.get()
                     ?: error("سرویس Xray در دسترس نیست.")
-                control.stopService()
+                withContext(Dispatchers.IO) { control.stopService() }
                 repeat(20) {
                     if (CoreServiceManager.isRunning()) delay(150)
                 }
@@ -82,7 +82,7 @@ internal object FerinetWireGuard {
                 )
                 try {
                     val config = Config.parse(BufferedReader(StringReader(candidate.config)))
-                    engine.setState(tunnel, Tunnel.State.UP, config)
+                    withContext(Dispatchers.IO) { engine.setState(tunnel, Tunnel.State.UP, config) }
                     delay(3500)
                     val latency = withContext(Dispatchers.IO) { probe() }
                     if (latency >= 0) {
@@ -92,14 +92,14 @@ internal object FerinetWireGuard {
                         )
                         return
                     }
-                    engine.setState(tunnel, Tunnel.State.DOWN, null)
+                    withContext(Dispatchers.IO) { engine.setState(tunnel, Tunnel.State.DOWN, null) }
                 } catch (_: Exception) {
-                    runCatching { engine.setState(tunnel, Tunnel.State.DOWN, null) }
+                    withContext(Dispatchers.IO) { runCatching { engine.setState(tunnel, Tunnel.State.DOWN, null) } }
                 }
             }
             error("هیچ‌یک از \${candidates.size} سرور بررسی‌شده اینترنت قابل‌استفاده نداشت.")
         } catch (e: Exception) {
-            runCatching { backend?.setState(tunnel, Tunnel.State.DOWN, null) }
+            withContext(Dispatchers.IO) { runCatching { backend?.setState(tunnel, Tunnel.State.DOWN, null) } }
             mutable.value = UiState(Phase.FAILED, e.message ?: "اتصال WireGuard ناموفق بود.")
         }
     }
@@ -138,7 +138,8 @@ internal object FerinetWireGuard {
         }.toList()
     }
 
-    private fun parseUri(raw: String): Candidate? = runCatching {
+    private fun parseUri(raw: String): Candidate? {
+        return try {
         val rest = raw.substringAfter("://")
         val hash = rest.indexOf('#')
         val name = if (hash >= 0) decode(rest.substring(hash + 1)).replace(Regex("[\\p{Cntrl}]"), " ").trim().take(48) else ""
@@ -196,7 +197,8 @@ internal object FerinetWireGuard {
             appendLine("PersistentKeepalive = \${(p["keepalive"] ?: p["persistent_keepalive"])?.toIntOrNull()?.coerceIn(0, 65535) ?: 25}")
         }
         Candidate(name.ifBlank { host }, config)
-    }.getOrNull()
+        } catch (_: Exception) { null }
+    }
 
     private fun decode(s: String) = runCatching {
         URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
