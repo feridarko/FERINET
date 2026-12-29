@@ -92,6 +92,34 @@ class FerinetMainActivity : MainActivity() {
         startTrafficMonitor()
     }
 
+    private fun syncCentralSubscription() {
+        if (centralSyncInProgress) return
+        centralSyncInProgress = true
+        lifecycleScope.launch {
+            try {
+                val centralSubscriptionId = withContext(Dispatchers.IO) {
+                    MmkvManager.decodeSubscriptions().firstOrNull {
+                        it.subscription.url == CENTRAL_SUBSCRIPTION_ENDPOINT
+                    }?.guid
+                }
+                if (centralSubscriptionId != null) {
+                    mainViewModel.onAction(MainAction.SelectGroup(centralSubscriptionId))
+                    mainViewModel.onAction(MainAction.UpdateSubscriptions)
+                } else {
+                    mainViewModel.onAction(MainAction.ImportBatchConfig(CENTRAL_SUBSCRIPTION_ENDPOINT))
+                }
+            } catch (error: Exception) {
+                Toast.makeText(
+                    this@FerinetMainActivity,
+                    "آماده‌سازی اشتراک مرکزی ناموفق بود: ${error.message ?: error.javaClass.simpleName}",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                centralSyncInProgress = false
+            }
+        }
+    }
+
     override fun onDestroy() {
         V2rayNotificationManager.setExternalTrafficMonitorEnabled(false)
         super.onDestroy()
@@ -151,6 +179,7 @@ class FerinetMainActivity : MainActivity() {
         }
     }
 
+    @Composable
     override fun MainContent(
         mainViewModel: MainViewModel,
         onAction: (MainAction) -> Unit,
