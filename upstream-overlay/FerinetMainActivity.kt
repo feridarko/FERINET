@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.mobile.main
 
+import android.content.Intent
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -158,11 +160,20 @@ class FerinetMainActivity : MainActivity() {
                                 )
                                 Text("برای مشاهده و انتخاب سرورها از مدیریت سرورها استفاده کن.", color = FerinetMuted, fontSize = 11.sp)
                                 OutlinedButton(
+                                    onClick = {
+                                        startActivity(Intent(this@FerinetMainActivity, MainActivity::class.java))
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Text("فهرست و انتخاب سرورها", color = FerinetNeon)
+                                }
+                                OutlinedButton(
                                     onClick = { onNavigate(MainDestination.Subscriptions) },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(14.dp)
                                 ) {
-                                    Text("مدیریت اشتراک‌ها و سرورها", color = FerinetNeon)
+                                    Text("مدیریت اشتراک‌ها", color = FerinetMuted)
                                 }
                             }
                         }
