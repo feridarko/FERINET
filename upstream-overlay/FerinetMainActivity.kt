@@ -1,6 +1,14 @@
 package com.v2ray.ang.ui.mobile.main
 
 import android.content.Intent
+import android.widget.Toast
+
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.vm.MainViewModel
 
@@ -49,8 +56,51 @@ private val FerinetNeon = Color(0xFF35D5FF)
 private val FerinetMuted = Color(0xFF91A4BA)
 private val FerinetText = Color(0xFFF3F8FF)
 private val FerinetGreen = Color(0xFF51D6A0)
+private const val CENTRAL_SUBSCRIPTION_ENDPOINT = "https://ferinet-subscription.njferi2.workers.dev/"
 
 class FerinetMainActivity : MainActivity() {
+    private var centralSyncInProgress = false
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        syncCentralSubscription()
+    }
+
+    private fun syncCentralSubscription() {
+        if (centralSyncInProgress) return
+        centralSyncInProgress = true
+        lifecycleScope.launch {
+            try {
+                val content = withContext(Dispatchers.IO) {
+                    val connection = (URL(CENTRAL_SUBSCRIPTION_ENDPOINT).openConnection() as HttpURLConnection)
+                    connection.connectTimeout = 15000
+                    connection.readTimeout = 20000
+                    connection.requestMethod = "GET"
+                    connection.setRequestProperty("Accept", "text/plain, */*")
+                    try {
+                        val code = connection.responseCode
+                        if (code != HttpURLConnection.HTTP_OK) {
+                            throw IllegalStateException("HTTP $code")
+                        }
+                        connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+                if (content.isBlank()) throw IllegalStateException("Empty subscription")
+                mainViewModel.onAction(MainAction.ImportBatchConfig(content))
+            } catch (error: Exception) {
+                Toast.makeText(
+                    this@FerinetMainActivity,
+                    "دریافت سرورها انجام نشد؛ اتصال اینترنت را بررسی کن.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                centralSyncInProgress = false
+            }
+        }
+    }
+
     @Composable
     override fun MainContent(
         mainViewModel: MainViewModel,
@@ -170,36 +220,15 @@ class FerinetMainActivity : MainActivity() {
                                 ) {
                                     Text("فهرست و انتخاب سرورها", color = FerinetNeon)
                                 }
-                                OutlinedButton(
-                                    onClick = { onNavigate(MainDestination.Subscriptions) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Text("مدیریت اشتراک‌ها", color = FerinetMuted)
-                                }
                             }
                         }
 
                         OutlinedButton(
-                            onClick = { onAction(MainAction.UpdateSubscriptions) },
+                            onClick = { syncCentralSubscription() },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("به‌روزرسانی سرورها", color = FerinetMuted)
-                        }
-
-                        Text("دسترسی سریع", color = FerinetText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            QuickAction("افزودن VLESS", Modifier.weight(1f)) {
-                                onAction(MainAction.ImportManually(EConfigType.VLESS.value))
-                            }
-                            QuickAction("افزودن VMess", Modifier.weight(1f)) {
-                                onAction(MainAction.ImportManually(EConfigType.VMESS.value))
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            QuickAction("اسکن QR", Modifier.weight(1f)) { onAction(MainAction.ImportQRcode) }
-                            QuickAction("اشتراک‌ها", Modifier.weight(1f)) { onNavigate(MainDestination.Subscriptions) }
+                            Text("دریافت و به‌روزرسانی سرورها", color = FerinetNeon)
                         }
                         OutlinedButton(
                             onClick = { onNavigate(MainDestination.Settings) },
