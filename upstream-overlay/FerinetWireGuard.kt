@@ -58,6 +58,11 @@ internal object FerinetWireGuard {
     private suspend fun connectInternal(context: Context) {
         mutable.value = UiState(Phase.FETCHING, "دریافت سرورهای عمومی…")
         try {
+            // Fetch and validate the pool before interrupting an existing Xray connection.
+            val raw = withContext(Dispatchers.IO) { download() }
+            val candidates = parse(raw).distinctBy { it.config }.take(30)
+            check(candidates.isNotEmpty()) { "کانفیگ WireGuard معتبر پیدا نشد." }
+
             if (CoreServiceManager.isRunning()) {
                 val control = CoreServiceManager.serviceControl?.get()
                     ?: error("سرویس Xray در دسترس نیست.")
@@ -68,10 +73,6 @@ internal object FerinetWireGuard {
                 check(!CoreServiceManager.isRunning()) { "قطع اتصال Xray انجام نشد." }
                 delay(500)
             }
-
-            val raw = withContext(Dispatchers.IO) { download() }
-            val candidates = parse(raw).distinctBy { it.config }.take(30)
-            check(candidates.isNotEmpty()) { "کانفیگ WireGuard معتبر پیدا نشد." }
 
             val engine = backend ?: GoBackend(context, NoopTunnelActionHandler()).also { backend = it }
             candidates.forEachIndexed { index, candidate ->
