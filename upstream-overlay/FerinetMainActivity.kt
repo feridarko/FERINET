@@ -88,7 +88,7 @@ private data class TrafficSnapshot(val downloadBytesPerSecond: Float = 0f, val u
 private fun countryFlag(code: String?): String {
     val value = code?.uppercase(java.util.Locale.ROOT) ?: return "🌐"
     if (value.length != 2 || !value.all { it in 'A'..'Z' }) return "🌐"
-    return String(Character.toChars(0x1F1E6 + value[0] - 'A')) + String(Character.toChars(0x1F1E6 + value[1] - 'A'))
+    return String(Character.toChars(0x1F1E6 + (value[0].code - 'A'.code))) + String(Character.toChars(0x1F1E6 + (value[1].code - 'A'.code)))
 }
 
 private fun lookupServerCountry(host: String): String? {
@@ -219,7 +219,7 @@ class FerinetMainActivity : MainActivity() {
         val connected = state.isRunning
         LaunchedEffect(servers) {
             servers.forEach { server ->
-                val host = server.profile.address.trim()
+                val host = server.profile.server?.trim().orEmpty()
                 if (host.isNotEmpty() && !serverCountryFlags.containsKey(server.guid)) {
                     val code = withContext(Dispatchers.IO) { lookupServerCountry(host) }
                     serverCountryFlags[server.guid] = countryFlag(code)
