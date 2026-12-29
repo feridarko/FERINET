@@ -62,8 +62,8 @@ internal object FerinetWireGuard {
                 val control = CoreServiceManager.serviceControl?.get()
                     ?: error("سرویس Xray در دسترس نیست.")
                 withContext(Dispatchers.IO) { control.stopService() }
-                repeat(20) {
-                    if (CoreServiceManager.isRunning()) delay(150)
+                repeat(60) {
+                    if (CoreServiceManager.isRunning()) delay(250)
                 }
                 check(!CoreServiceManager.isRunning()) { "قطع اتصال Xray انجام نشد." }
                 delay(500)
