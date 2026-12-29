@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
@@ -213,10 +215,13 @@ class FerinetMainActivity : MainActivity() {
         val state by mainViewModel.uiState.collectAsState()
         val servers by mainViewModel.serversForGroup(state.selectedGroupId).collectAsState()
         val traffic = trafficSnapshot.value
+        val wireGuard by FerinetWireGuard.state.collectAsState()
+        var showWireGuardNotice by remember { mutableStateOf(false) }
+        val wireGuardConnected = wireGuard.phase == FerinetWireGuard.Phase.CONNECTED
         val downSamples = downloadHistory.toList()
         val upSamples = uploadHistory.toList()
         var showServerList by remember { mutableStateOf(true) }
-        val connected = state.isRunning
+        val connected = state.isRunning || wireGuardConnected
         LaunchedEffect(servers) {
             servers.forEach { server ->
                 val host = server.profile.server?.trim().orEmpty()
@@ -309,7 +314,7 @@ class FerinetMainActivity : MainActivity() {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                             Text("⏻", color = if (connected) FerinetGreen else FerinetCyan, fontSize = 48.sp, fontWeight = FontWeight.Light)
                                             Text(if (connected) "متصل" else "آماده اتصال", color = FerinetText, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("VPN • XRAY", color = FerinetMuted, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                                            Text(if (wireGuardConnected) "VPN • WIREGUARD" else "VPN • XRAY", color = FerinetMuted, fontSize = 9.sp, letterSpacing = 1.5.sp)
                                         }
                                     }
                                     Text(
@@ -317,7 +322,8 @@ class FerinetMainActivity : MainActivity() {
                                         color = FerinetMuted, fontSize = 11.sp
                                     )
                                     Button(
-                                        onClick = { onAction(MainAction.ToggleService) },
+                                        onClick = { lifecycleScope.launch { if (wireGuardConnected) FerinetWireGuard.disconnectForXray(); onAction(MainAction.ToggleService) } },
+                                        enabled = wireGuard.phase != FerinetWireGuard.Phase.CONNECTING && wireGuard.phase != FerinetWireGuard.Phase.FETCHING,
                                         modifier = Modifier.fillMaxWidth().height(56.dp),
                                         shape = RoundedCornerShape(18.dp),
                                         colors = ButtonDefaults.buttonColors(
@@ -325,21 +331,96 @@ class FerinetMainActivity : MainActivity() {
                                             contentColor = if (connected) Color.White else FerinetBackground
                                         )
                                     ) {
-                                        Text(if (connected) "قطع اتصال" else "اتصال امن", fontSize = 16.sp, fontWeight = FontWeight.Black)
+                                        Text(if (state.isRunning) "قطع اتصال" else if (wireGuardConnected) "تغییر به Xray" else "اتصال امن", fontSize = 16.sp, fontWeight = FontWeight.Black)
                                     }
                                     val currentStatus = state.status
                                     Text(
-                                        when (currentStatus) {
-                                            MainStatus.Connected -> "اتصال برقرار است"
-                                            MainStatus.Disconnected -> "در انتظار اتصال"
-                                            MainStatus.Testing -> "در حال بررسی سرور…"
-                                            is MainStatus.TestProgress -> currentStatus.progress
-                                            is MainStatus.ConnectionTest -> "آزمایش سرور انجام شد"
+                                        when {
+                                            wireGuardConnected -> "WireGuard متصل است"
+                                            currentStatus == MainStatus.Connected -> "اتصال برقرار است"
+                                            currentStatus == MainStatus.Disconnected -> "در انتظار اتصال"
+                                            currentStatus == MainStatus.Testing -> "در حال بررسی سرور…"
+                                            currentStatus is MainStatus.TestProgress -> currentStatus.progress
+                                            currentStatus is MainStatus.ConnectionTest -> "آزمایش سرور انجام شد"
+                                            else -> "آماده اتصال"
                                         },
                                         color = FerinetMuted, fontSize = 10.sp
                                     )
                                 }
                             }
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = FerinetPanel)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Box(Modifier.size(42.dp).background(Color(0xFF103A32), CircleShape), contentAlignment = Alignment.Center) {
+                                        Text("WG", color = FerinetGreen, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("WireGuard رایگان", color = FerinetText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        Text("موتور مستقل AmneziaWG • اتصال خودکار", color = FerinetMuted, fontSize = 10.sp)
+                                    }
+                                    Text(
+                                        when (wireGuard.phase) {
+                                            FerinetWireGuard.Phase.CONNECTED -> "متصل"
+                                            FerinetWireGuard.Phase.CONNECTING, FerinetWireGuard.Phase.FETCHING -> "در حال بررسی"
+                                            FerinetWireGuard.Phase.FAILED -> "ناموفق"
+                                            else -> "آماده"
+                                        },
+                                        color = if (wireGuardConnected) FerinetGreen else FerinetMuted,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(wireGuard.message, color = FerinetMuted, fontSize = 11.sp)
+                                if (wireGuard.serverName.isNotBlank()) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(wireGuard.serverName, color = FerinetText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (wireGuard.latencyMs >= 0) Text("\${wireGuard.latencyMs} ms", color = FerinetGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                if (wireGuard.phase == FerinetWireGuard.Phase.CONNECTING && wireGuard.total > 0) {
+                                    Text("\${wireGuard.tried} / \${wireGuard.total}", color = FerinetCyan, fontSize = 10.sp)
+                                }
+                                Button(
+                                    onClick = {
+                                        if (wireGuardConnected) {
+                                            lifecycleScope.launch { FerinetWireGuard.toggle(this@FerinetMainActivity) }
+                                        } else {
+                                            showWireGuardNotice = true
+                                        }
+                                    },
+                                    enabled = wireGuard.phase != FerinetWireGuard.Phase.CONNECTING && wireGuard.phase != FerinetWireGuard.Phase.FETCHING,
+                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                    shape = RoundedCornerShape(15.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (wireGuardConnected) Color(0xFF6B2638) else FerinetGreen,
+                                        contentColor = FerinetBackground
+                                    )
+                                ) {
+                                    Text(if (wireGuardConnected) "قطع WireGuard" else "اتصال خودکار WireGuard", fontWeight = FontWeight.Black)
+                                }
+                            }
+                        }
+                        if (showWireGuardNotice) {
+                            AlertDialog(
+                                onDismissRequest = { showWireGuardNotice = false },
+                                title = { Text("سرورهای عمومی WireGuard") },
+                                text = { Text("این سرورها توسط اشخاص ثالث منتشر می‌شوند و FERINET مالک یا ناظر آن‌ها نیست. اپراتور سرور می‌تواند فرادادهٔ اتصال را ببیند؛ برای بانکداری و اطلاعات حساس از سرور ناشناس استفاده نکن. ادامه می‌دهی؟") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        showWireGuardNotice = false
+                                        lifecycleScope.launch { FerinetWireGuard.toggle(this@FerinetMainActivity) }
+                                    }) { Text("ادامه و اتصال") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showWireGuardNotice = false }) { Text("لغو") }
+                                }
+                            )
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -487,7 +568,7 @@ class FerinetMainActivity : MainActivity() {
                         ) {
                             Text("تنظیمات برنامه")
                         }
-                        Text("FERINET  •  POWERED BY XRAY", color = FerinetMuted, fontSize = 9.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("FERINET  •  XRAY + WIREGUARD", color = FerinetMuted, fontSize = 9.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         Spacer(Modifier.height(12.dp))
                     }
                 }
