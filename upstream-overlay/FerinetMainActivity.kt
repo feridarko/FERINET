@@ -1,6 +1,5 @@
 package com.v2ray.ang.ui.mobile.main
 
-import android.content.Intent
 import android.widget.Toast
 
 import androidx.lifecycle.lifecycleScope
@@ -108,6 +107,7 @@ class FerinetMainActivity : MainActivity() {
         onNavigate: (MainDestination) -> Unit
     ) {
         val state by mainViewModel.uiState.collectAsState()
+        val servers by mainViewModel.serversForGroup(state.selectedGroupId).collectAsState()
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = FerinetBackground) {
@@ -199,26 +199,47 @@ class FerinetMainActivity : MainActivity() {
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("سرور انتخاب‌شده", color = FerinetMuted, fontSize = 12.sp)
+                                Text("فهرست سرورها", color = FerinetNeon, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                 Text(
-                                    state.selectedGuid?.take(24) ?: "هنوز سروری انتخاب نشده",
-                                    color = FerinetText,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    "سرور فعال: " + (servers.firstOrNull { it.guid == state.selectedGuid }?.profile?.remarks
+                                        ?: "انتخاب نشده"),
+                                    color = FerinetMuted,
+                                    fontSize = 12.sp
                                 )
-                                Text("برای مشاهده و انتخاب سرورها از مدیریت سرورها استفاده کن.", color = FerinetMuted, fontSize = 11.sp)
-                                OutlinedButton(
-                                    onClick = {
-                                        startActivity(Intent(this@FerinetMainActivity, MainActivity::class.java))
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Text("فهرست و انتخاب سرورها", color = FerinetNeon)
+                                if (servers.isEmpty()) {
+                                    Text("هنوز سروری دریافت نشده است. دریافت و به‌روزرسانی سرورها را بزن.", color = FerinetMuted, fontSize = 12.sp)
+                                } else {
+                                    servers.forEach { server ->
+                                        OutlinedButton(
+                                            onClick = { onAction(MainAction.SelectServer(server.guid)) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = if (server.guid == state.selectedGuid) Color(0xFF15364B) else FerinetPanelAlt,
+                                                contentColor = FerinetText
+                                            )
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalAlignment = Alignment.Start
+                                            ) {
+                                                Text(
+                                                    server.profile.remarks.ifBlank { "سرور بدون نام" },
+                                                    color = if (server.guid == state.selectedGuid) FerinetNeon else FerinetText,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    server.profile.configType.name,
+                                                    color = FerinetMuted,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
