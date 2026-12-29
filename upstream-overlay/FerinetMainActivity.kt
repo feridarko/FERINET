@@ -1,6 +1,8 @@
 package com.v2ray.ang.ui.mobile.main
 
 import android.os.Bundle
+import android.net.TrafficStats
+import android.os.Process
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +97,9 @@ class FerinetMainActivity : MainActivity() {
         super.onDestroy()
     }
 
+    private var previousUidRxBytes = TrafficStats.UNSUPPORTED.toLong()
+    private var previousUidTxBytes = TrafficStats.UNSUPPORTED.toLong()
+
     private fun startTrafficMonitor() {
         lifecycleScope.launch {
             var previousSampleAt = System.currentTimeMillis()
@@ -104,7 +109,20 @@ class FerinetMainActivity : MainActivity() {
                 val elapsedSeconds = ((now - previousSampleAt).coerceAtLeast(1L)) / 1000f
                 previousSampleAt = now
 
-                val snapshot = if (CoreServiceManager.isRunning()) {
+                // Android UID counters observe the VPN app's real network socket traffic.
+                // Unlike Xray's queryAllOutboundTrafficStats(), these reads are non-destructive
+                // and cannot be consumed by the foreground notification's sampler.
+                val uidRx = TrafficStats.getUidRxBytes(Process.myUid())
+                val uidTx = TrafficStats.getUidTxBytes(Process.myUid())
+                val snapshot = if (
+                    uidRx >= 0L && uidTx >= 0L &&
+                    previousUidRxBytes >= 0L && previousUidTxBytes >= 0L
+                ) {
+                    val downDelta = (uidRx - previousUidRxBytes).coerceAtLeast(0L)
+                    val upDelta = (uidTx - previousUidTxBytes).coerceAtLeast(0L)
+                    TrafficSnapshot(downDelta / elapsedSeconds, upDelta / elapsedSeconds)
+                } else if (CoreServiceManager.isRunning()) {
+                    // Compatibility fallback for devices that do not expose per-UID counters.
                     withContext(Dispatchers.IO) {
                         val stats = CoreServiceManager.queryAllOutboundTrafficStats()
                         var down = 0L
@@ -122,6 +140,8 @@ class FerinetMainActivity : MainActivity() {
                     TrafficSnapshot()
                 }
 
+                previousUidRxBytes = uidRx
+                previousUidTxBytes = uidTx
                 trafficSnapshot.value = snapshot
                 downloadHistory.add(snapshot.downloadBytesPerSecond)
                 uploadHistory.add(snapshot.uploadBytesPerSecond)
@@ -131,62 +151,6 @@ class FerinetMainActivity : MainActivity() {
         }
     }
 
-    private fun syncCentralSubscription() {
-        if (centralSyncInProgress) return
-        centralSyncInProgress = true
-        lifecycleScope.launch {
-            try {
-                // Wait for MainViewModel's asynchronous initial group load before selecting.
-                var centralSubscriptionId = withContext(Dispatchers.IO) {
-                    MmkvManager.decodeSubscriptions().firstOrNull {
-                        it.subscription.url == CENTRAL_SUBSCRIPTION_ENDPOINT
-                    }?.guid
-                }
-
-                if (centralSubscriptionId == null) {
-                    // ImportBatchConfig runs asynchronously and registers the URL as a subscription.
-                    mainViewModel.onAction(MainAction.ImportBatchConfig(CENTRAL_SUBSCRIPTION_ENDPOINT))
-                    withTimeoutOrNull(30_000L) {
-                        while (centralSubscriptionId == null) {
-                            delay(250L)
-                            centralSubscriptionId = withContext(Dispatchers.IO) {
-                                MmkvManager.decodeSubscriptions().firstOrNull {
-                                    it.subscription.url == CENTRAL_SUBSCRIPTION_ENDPOINT
-                                }?.guid
-                            }
-                        }
-                    }
-                }
-
-                val subscriptionId = centralSubscriptionId
-                    ?: error("اشتراک مرکزی در برنامه ثبت نشد")
-
-                // SelectGroup ignores IDs until setupGroupTab has populated uiState.groups.
-                val groupReady = withTimeoutOrNull(30_000L) {
-                    mainViewModel.uiState.first { state -> state.groups.any { it.id == subscriptionId } }
-                }
-                if (groupReady == null) error("گروه اشتراک مرکزی بارگذاری نشد")
-
-                mainViewModel.onAction(MainAction.SelectGroup(subscriptionId))
-                // SelectGroup updates selectedGroupId synchronously; wait for that state before refreshing.
-                withTimeoutOrNull(5_000L) {
-                    mainViewModel.uiState.first { it.selectedGroupId == subscriptionId }
-                } ?: error("انتخاب گروه اشتراک انجام نشد")
-
-                mainViewModel.onAction(MainAction.UpdateSubscriptions)
-            } catch (error: Exception) {
-                Toast.makeText(
-                    this@FerinetMainActivity,
-                    "به‌روزرسانی سرورها ناموفق بود: ${error.message ?: error.javaClass.simpleName}",
-                    Toast.LENGTH_LONG
-                ).show()
-            } finally {
-                centralSyncInProgress = false
-            }
-        }
-    }
-
-    @Composable
     override fun MainContent(
         mainViewModel: MainViewModel,
         onAction: (MainAction) -> Unit,
