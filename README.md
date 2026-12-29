@@ -49,4 +49,5 @@ button stops AmneziaWG before starting Xray.
 
 Public configurations are supplied by third parties and may be unreliable
 or untrusted. FERINET does not operate those servers or guarantee privacy,
-uptime, or free access. Users are shown a warning before the first connection.
+uptime, or free access. Users are shown a warning before the first connection. Android's VPN permission
+is requested on first use when it has not already been granted.
