@@ -83,7 +83,17 @@ internal object FerinetWireGuard {
                 try {
                     val config = Config.parse(BufferedReader(StringReader(candidate.config)))
                     withContext(Dispatchers.IO) { engine.setState(tunnel, Tunnel.State.UP, config) }
-                    delay(3500)
+                    delay(2500)
+                    val hasHandshake = withContext(Dispatchers.IO) {
+                        val stats = engine.getStatistics(tunnel)
+                        stats.peers().any { key ->
+                            (stats.peer(key)?.latestHandshakeEpochMillis() ?: 0L) > 0L
+                        }
+                    }
+                    if (!hasHandshake) {
+                        withContext(Dispatchers.IO) { engine.setState(tunnel, Tunnel.State.DOWN, null) }
+                        return@forEachIndexed
+                    }
                     val latency = withContext(Dispatchers.IO) { probe() }
                     if (latency >= 0) {
                         mutable.value = UiState(
