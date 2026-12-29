@@ -139,7 +139,34 @@ class FerinetMainActivity : MainActivity() {
                     }
                 }
                 if (content.isBlank()) throw IllegalStateException("Empty subscription")
-                mainViewModel.onAction(MainAction.ImportBatchConfig(content))
+
+                // The central Worker returns a Base64-encoded list of proxy URIs.
+                // Decode it here and assign stable, readable FERICONF names before import.
+                val decoded = android.util.Base64.decode(content.trim(), android.util.Base64.DEFAULT)
+                    .toString(Charsets.UTF_8)
+                var serverNumber = 0
+                val namedConfig = decoded.lineSequence().mapNotNull { rawLine ->
+                    val line = rawLine.trim()
+                    if (line.isEmpty() || line.startsWith("#")) {
+                        line.takeIf { it.isNotEmpty() }
+                    } else if (line.startsWith(
+                            "vless://", ignoreCase = true
+                        ) || line.startsWith("vmess://", ignoreCase = true)
+                        || line.startsWith("trojan://", ignoreCase = true)
+                        || line.startsWith("ss://", ignoreCase = true)
+                        || line.startsWith("ssr://", ignoreCase = true)
+                        || line.startsWith("socks://", ignoreCase = true)
+                        || line.startsWith("http://", ignoreCase = true)
+                    ) {
+                        serverNumber += 1
+                        line.substringBefore("#") + "#FERICONF%20" + serverNumber
+                    } else {
+                        line
+                    }
+                }.joinToString("\\n")
+
+                if (serverNumber == 0) throw IllegalStateException("No valid server entries")
+                mainViewModel.onAction(MainAction.ImportBatchConfig(namedConfig))
             } catch (error: Exception) {
                 Toast.makeText(
                     this@FerinetMainActivity,
