@@ -77,7 +77,7 @@ internal object FerinetWireGuard {
             candidates.forEachIndexed { index, candidate ->
                 mutable.value = UiState(
                     Phase.CONNECTING,
-                    "آزمایش سرور \${index + 1} از \${candidates.size}",
+                    "آزمایش سرور ${index + 1} از ${candidates.size}",
                     candidate.name, tried = index + 1, total = candidates.size
                 )
                 try {
@@ -97,7 +97,7 @@ internal object FerinetWireGuard {
                     withContext(Dispatchers.IO) { runCatching { engine.setState(tunnel, Tunnel.State.DOWN, null) } }
                 }
             }
-            error("هیچ‌یک از \${candidates.size} سرور بررسی‌شده اینترنت قابل‌استفاده نداشت.")
+            error("هیچ‌یک از ${candidates.size} سرور بررسی‌شده اینترنت قابل‌استفاده نداشت.")
         } catch (e: Exception) {
             withContext(Dispatchers.IO) { runCatching { backend?.setState(tunnel, Tunnel.State.DOWN, null) } }
             mutable.value = UiState(Phase.FAILED, e.message ?: "اتصال WireGuard ناموفق بود.")
@@ -120,7 +120,7 @@ internal object FerinetWireGuard {
         c.readTimeout = 15000
         c.setRequestProperty("User-Agent", "FERINET-Android")
         return try {
-            check(c.responseCode == 200) { "دریافت فهرست سرورها ناموفق بود (HTTP \${c.responseCode})." }
+            check(c.responseCode == 200) { "دریافت فهرست سرورها ناموفق بود (HTTP ${c.responseCode})." }
             c.inputStream.bufferedReader().use {
                 it.readText().also { body -> check(body.length <= 5_000_000) { "فهرست سرورها بیش از حد بزرگ است." } }
             }
@@ -179,22 +179,22 @@ internal object FerinetWireGuard {
         val config = buildString {
             appendLine("[Interface]")
             appendLine("PrivateKey = $privateKey")
-            appendLine("Address = \${addresses.joinToString(", ")}")
-            appendLine("DNS = \${(dns.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }).joinToString(", ")}")
+            appendLine("Address = ${addresses.joinToString(", ")}")
+            appendLine("DNS = ${(dns.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }).joinToString(", ")}")
             p["mtu"]?.toIntOrNull()?.takeIf { it in 576..1500 }?.let { appendLine("MTU = $it") }
             jc?.let { appendLine("Jc = $it") }
-            sizes?.getOrNull(0)?.let { appendLine("Jmin = \${it.coerceIn(1, 1200)}") }
-            sizes?.getOrNull(1)?.let { appendLine("Jmax = \${it.coerceIn(2, 1280)}") }
+            sizes?.getOrNull(0)?.let { appendLine("Jmin = ${it.coerceIn(1, 1200)}") }
+            sizes?.getOrNull(1)?.let { appendLine("Jmax = ${it.coerceIn(2, 1280)}") }
             listOf("s1", "s2", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5").forEach { key ->
-                p[key]?.takeIf { it.isNotBlank() }?.let { appendLine("\${key.uppercase()} = $it") }
+                p[key]?.takeIf { it.isNotBlank() }?.let { appendLine("${key.uppercase()} = $it") }
             }
             appendLine()
             appendLine("[Peer]")
             appendLine("PublicKey = $pub")
             (p["presharedkey"] ?: p["psk"])?.takeIf { keyOk(it) }?.let { appendLine("PresharedKey = $it") }
             appendLine("AllowedIPs = 0.0.0.0/0, ::/0")
-            appendLine("Endpoint = \${if (host.contains(':')) "[$host]" else host}:$port")
-            appendLine("PersistentKeepalive = \${(p["keepalive"] ?: p["persistent_keepalive"])?.toIntOrNull()?.coerceIn(0, 65535) ?: 25}")
+            appendLine("Endpoint = ${if (host.contains(':')) "[$host]" else host}:$port")
+            appendLine("PersistentKeepalive = ${(p["keepalive"] ?: p["persistent_keepalive"])?.toIntOrNull()?.coerceIn(0, 65535) ?: 25}")
         }
         Candidate(name.ifBlank { host }, config)
         } catch (_: Exception) { null }
