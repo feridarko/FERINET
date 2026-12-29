@@ -286,13 +286,16 @@ class FerinetMainActivity : MainActivity() {
                                     .background(Brush.verticalGradient(listOf(Color(0xFF0D2B42), Color(0xFF071725), Color(0xFF06121E))))
                                     .padding(horizontal = 19.dp, vertical = 20.dp)
                             ) {
+                                WorldMapBackdrop(
+                                    modifier = Modifier.fillMaxWidth().height(238.dp).align(Alignment.TopCenter)
+                                )
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(9.dp)
                                 ) {
                                     Text("وضعیت شبکه خصوصی", color = FerinetMuted, fontSize = 12.sp, letterSpacing = .5.sp)
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(214.dp)) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(232.dp)) {
                                         Canvas(Modifier.fillMaxSize()) {
                                             val c = Offset(size.width / 2f, size.height / 2f)
                                             val r = size.minDimension / 2f
@@ -532,5 +535,48 @@ private fun TrafficChart(download: List<Float>, upload: List<Float>) {
         }
         drawPath(makePath(download), FerinetCyan, style = Stroke(width = 2.4.dp.toPx()))
         drawPath(makePath(upload), FerinetBlue, style = Stroke(width = 2.4.dp.toPx()))
+    }
+}
+
+@Composable
+private fun WorldMapBackdrop(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val glow = FerinetCyan.copy(alpha = 0.075f)
+        val land = Color(0xFF168BFF).copy(alpha = 0.105f)
+        val w = size.width
+        val h = size.height
+        fun island(points: List<Pair<Float, Float>>) {
+            val path = Path()
+            points.forEachIndexed { index, point ->
+                val x = point.first * w
+                val y = point.second * h
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            drawPath(path, land)
+            drawPath(path, glow, style = Stroke(width = 1.dp.toPx()))
+        }
+        // Abstracted continent silhouettes: decorative only, not a geographic map.
+        island(listOf(.08f to .30f, .14f to .19f, .23f to .18f, .29f to .25f, .25f to .34f, .20f to .39f, .17f to .52f, .11f to .45f))
+        island(listOf(.24f to .53f, .30f to .55f, .33f to .66f, .29f to .82f, .25f to .73f, .22f to .61f))
+        island(listOf(.43f to .24f, .50f to .18f, .58f to .22f, .62f to .31f, .57f to .38f, .53f to .49f, .46f to .43f, .42f to .33f))
+        island(listOf(.57f to .50f, .63f to .48f, .67f to .60f, .64f to .77f, .59f to .70f, .56f to .59f))
+        island(listOf(.65f to .25f, .72f to .17f, .84f to .20f, .91f to .31f, .86f to .40f, .76f to .37f, .70f to .44f, .65f to .35f))
+        for (i in 0..5) {
+            val x = w * (0.12f + i * 0.15f)
+            drawLine(glow, Offset(x, h * .12f), Offset(x, h * .88f), strokeWidth = 0.6.dp.toPx())
+        }
+        for (i in 1..4) {
+            val y = h * i / 5f
+            drawLine(glow, Offset(w * .06f, y), Offset(w * .94f, y), strokeWidth = 0.6.dp.toPx())
+        }
+        val nodes = listOf(.17f to .34f, .28f to .61f, .49f to .30f, .61f to .58f, .79f to .29f, .87f to .37f)
+        nodes.forEach { (x, y) ->
+            drawCircle(FerinetCyan.copy(alpha = .32f), 2.2.dp.toPx(), Offset(w * x, h * y))
+            drawCircle(FerinetCyan.copy(alpha = .12f), 7.dp.toPx(), Offset(w * x, h * y), style = Stroke(1.dp.toPx()))
+        }
+        drawLine(FerinetCyan.copy(alpha = .15f), Offset(w * .17f, h * .34f), Offset(w * .49f, h * .30f), 1.dp.toPx())
+        drawLine(FerinetCyan.copy(alpha = .15f), Offset(w * .49f, h * .30f), Offset(w * .79f, h * .29f), 1.dp.toPx())
+        drawLine(FerinetCyan.copy(alpha = .15f), Offset(w * .28f, h * .61f), Offset(w * .61f, h * .58f), 1.dp.toPx())
     }
 }
