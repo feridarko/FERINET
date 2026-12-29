@@ -462,13 +462,25 @@ class FerinetMainActivity : MainActivity() {
                         ) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text("سرور انتخاب‌شده", color = FerinetText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("سرور فعال", color = FerinetText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                         val selectedServerIndex = servers.indexOfFirst { it.guid == state.selectedGuid }
+                                        val selectedServer = servers.getOrNull(selectedServerIndex)
                                         Text(
                                             if (selectedServerIndex >= 0) "FERICONF ${selectedServerIndex + 1}" else "هنوز سروری انتخاب نشده",
                                             color = FerinetCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                                         )
+                                        if (selectedServer != null) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                                Text(serverCountryFlags[selectedServer.guid] ?: "🌐", fontSize = 17.sp)
+                                                Text(
+                                                    if (selectedServer.testDelayMillis > 0L) "${selectedServer.testDelayMillis} ms" else "پینگ نامشخص",
+                                                    color = if (selectedServer.testDelayMillis > 0L) FerinetGreen else FerinetMuted,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
                                     }
                                     Box(Modifier.size(42.dp).background(Color(0xFF103448), CircleShape), contentAlignment = Alignment.Center) {
                                         Text("⌁", color = FerinetCyan, fontSize = 25.sp, fontWeight = FontWeight.Bold)
