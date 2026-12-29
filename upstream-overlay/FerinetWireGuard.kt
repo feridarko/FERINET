@@ -185,17 +185,24 @@ internal object FerinetWireGuard {
         val addresses = (p["address"] ?: p["ip"]).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
         if (addresses.isEmpty()) return null
         val dns = p["dns"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-        val jc = (p["wnoisecount"]?.substringBefore('-')?.toIntOrNull() ?: p["jc"]?.toIntOrNull())?.coerceIn(0, 128)
+        val jc = (p["wnoisecount"]?.substringBefore('-')?.toIntOrNull() ?: p["jc"]?.toIntOrNull())
+            ?.takeIf { it > 0 }?.coerceAtMost(128)
         val sizes = p["wpayloadsize"]?.split('-')?.mapNotNull { it.toIntOrNull() }
+        val rawMin = sizes?.getOrNull(0) ?: p["jmin"]?.toIntOrNull() ?: 40
+        val rawMax = sizes?.getOrNull(1) ?: p["jmax"]?.toIntOrNull() ?: 70
+        val safeMin = minOf(rawMin.coerceIn(1, 1200), rawMax.coerceIn(2, 1280) - 1).coerceAtLeast(1)
+        val safeMax = maxOf(rawMax.coerceIn(2, 1280), rawMin.coerceIn(1, 1200) + 1)
         val config = buildString {
             appendLine("[Interface]")
             appendLine("PrivateKey = $privateKey")
             appendLine("Address = ${addresses.joinToString(", ")}")
             appendLine("DNS = ${(dns.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }).joinToString(", ")}")
             p["mtu"]?.toIntOrNull()?.takeIf { it in 576..1500 }?.let { appendLine("MTU = $it") }
-            jc?.let { appendLine("Jc = $it") }
-            sizes?.getOrNull(0)?.let { appendLine("Jmin = ${it.coerceIn(1, 1200)}") }
-            sizes?.getOrNull(1)?.let { appendLine("Jmax = ${it.coerceIn(2, 1280)}") }
+            jc?.let {
+                appendLine("Jc = $it")
+                appendLine("Jmin = $safeMin")
+                appendLine("Jmax = $safeMax")
+            }
             listOf("s1", "s2", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5").forEach { key ->
                 p[key]?.takeIf { it.isNotBlank() }?.let { appendLine("${key.uppercase()} = $it") }
             }
