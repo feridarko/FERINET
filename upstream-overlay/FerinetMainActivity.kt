@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -191,205 +193,252 @@ class FerinetMainActivity : MainActivity() {
         val downSamples = downloadHistory.toList()
         val upSamples = uploadHistory.toList()
         var showServerList by remember { mutableStateOf(true) }
+        val connected = state.isRunning
 
         androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = FerinetBackground) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
+                        modifier = Modifier.fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .statusBarsPadding()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(17.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                                Box(
+                                    modifier = Modifier.size(48.dp)
+                                        .background(Brush.verticalGradient(listOf(Color(0xFF123D59), Color(0xFF071827))), RoundedCornerShape(16.dp))
+                                        .border(1.dp, FerinetCyan.copy(alpha = .55f), RoundedCornerShape(16.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Canvas(Modifier.size(35.dp)) {
+                                        val p = Path().apply {
+                                            moveTo(size.width * .5f, size.height * .05f)
+                                            lineTo(size.width * .88f, size.height * .20f)
+                                            lineTo(size.width * .82f, size.height * .62f)
+                                            quadraticTo(size.width * .72f, size.height * .86f, size.width * .5f, size.height * .96f)
+                                            quadraticTo(size.width * .28f, size.height * .86f, size.width * .18f, size.height * .62f)
+                                            lineTo(size.width * .12f, size.height * .20f)
+                                            close()
+                                        }
+                                        drawPath(p, FerinetCyan, style = Stroke(width = 2.dp.toPx()))
+                                    }
+                                    Text("F", color = FerinetText, fontSize = 21.sp, fontWeight = FontWeight.Black)
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text("FERINET", color = FerinetText, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
+                                    Text("SECURE CONNECTION", color = FerinetMuted, fontSize = 9.sp, letterSpacing = 1.4.sp)
+                                }
+                            }
+                            Box(
+                                modifier = Modifier.background(
+                                    if (connected) Color(0xFF103A32) else Color(0xFF182A39),
+                                    RoundedCornerShape(30.dp)
+                                ).border(1.dp, if (connected) FerinetGreen.copy(alpha = .5f) else FerinetMuted.copy(alpha = .25f), RoundedCornerShape(30.dp))
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(Modifier.size(7.dp).background(if (connected) FerinetGreen else FerinetMuted, CircleShape))
+                                    Text(if (connected) "آنلاین" else "آفلاین", color = if (connected) FerinetGreen else FerinetMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(30.dp),
+                            colors = CardDefaults.cardColors(containerColor = FerinetPanel)
                         ) {
                             Box(
-                                modifier = Modifier.size(62.dp).background(FerinetPanelAlt, RoundedCornerShape(21.dp)),
-                                contentAlignment = Alignment.Center
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF0D2B42), Color(0xFF071725), Color(0xFF06121E))))
+                                    .padding(horizontal = 19.dp, vertical = 20.dp)
                             ) {
-                                Canvas(Modifier.size(48.dp)) {
-                                    val shield = Path().apply {
-                                        moveTo(size.width * .5f, size.height * .06f)
-                                        lineTo(size.width * .88f, size.height * .20f)
-                                        lineTo(size.width * .82f, size.height * .64f)
-                                        quadraticTo(size.width * .72f, size.height * .86f, size.width * .5f, size.height * .96f)
-                                        quadraticTo(size.width * .28f, size.height * .86f, size.width * .18f, size.height * .64f)
-                                        lineTo(size.width * .12f, size.height * .20f)
-                                        close()
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                                ) {
+                                    Text("وضعیت شبکه خصوصی", color = FerinetMuted, fontSize = 12.sp, letterSpacing = .5.sp)
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(214.dp)) {
+                                        Canvas(Modifier.fillMaxSize()) {
+                                            val c = Offset(size.width / 2f, size.height / 2f)
+                                            val r = size.minDimension / 2f
+                                            drawCircle(FerinetBlue.copy(alpha = .10f), r * .98f, c)
+                                            drawCircle(FerinetCyan.copy(alpha = .22f), r * .88f, c, style = Stroke(1.dp.toPx()))
+                                            drawCircle(FerinetBlue.copy(alpha = .5f), r * .73f, c, style = Stroke(2.dp.toPx()))
+                                            drawCircle(FerinetCyan.copy(alpha = .10f), r * .58f, c)
+                                            drawCircle(if (connected) FerinetGreen else FerinetCyan, r * .58f, c, style = Stroke(2.dp.toPx()))
+                                            drawCircle(FerinetCyan.copy(alpha = .22f), r * .43f, c, style = Stroke(1.dp.toPx()))
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text("⏻", color = if (connected) FerinetGreen else FerinetCyan, fontSize = 48.sp, fontWeight = FontWeight.Light)
+                                            Text(if (connected) "متصل" else "آماده اتصال", color = FerinetText, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("VPN • XRAY", color = FerinetMuted, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                                        }
                                     }
-                                    drawPath(shield, FerinetCyan.copy(alpha = .85f), style = Stroke(width = 2.dp.toPx()))
-                                }
-                                Text("F", color = FerinetText, fontSize = 29.sp, fontWeight = FontWeight.Black)
-                            }
-                            Text("FERINET", color = FerinetText, fontSize = 29.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                            Text("SECURE  •  FAST  •  PRIVATE", color = FerinetCyan, fontSize = 10.sp, letterSpacing = 2.sp)
-                        }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(28.dp),
-                            colors = CardDefaults.cardColors(containerColor = FerinetPanel)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("وضعیت اتصال", color = FerinetMuted, fontSize = 13.sp)
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(224.dp)) {
-                                    Canvas(Modifier.fillMaxSize()) {
-                                        val center = Offset(size.width / 2f, size.height / 2f)
-                                        val maxRadius = size.minDimension / 2f
-                                        drawCircle(FerinetBlue.copy(alpha = 0.12f), radius = maxRadius * 0.96f, center = center, style = Stroke(width = 2.dp.toPx()))
-                                        drawCircle(FerinetCyan.copy(alpha = 0.20f), radius = maxRadius * 0.78f, center = center, style = Stroke(width = 3.dp.toPx()))
-                                        drawCircle(FerinetBlue.copy(alpha = 0.45f), radius = maxRadius * 0.62f, center = center, style = Stroke(width = 2.dp.toPx()))
-                                        drawCircle(FerinetCyan.copy(alpha = 0.10f), radius = maxRadius * 0.49f, center = center)
-                                        drawCircle(if (state.isRunning) FerinetGreen else FerinetCyan, radius = maxRadius * 0.49f, center = center, style = Stroke(width = 2.dp.toPx()))
-                                    }
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("⏻", color = if (state.isRunning) FerinetGreen else FerinetCyan, fontSize = 49.sp, fontWeight = FontWeight.Light)
-                                        Text(if (state.isRunning) "متصل" else "متصل نیست", color = FerinetText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                Text(
-                                    if (state.isRunning) "تونل امن FERINET فعال است" else "برای شروع، دکمه اتصال را بزن",
-                                    color = FerinetMuted,
-                                    fontSize = 12.sp
-                                )
-                                Button(
-                                    onClick = { onAction(MainAction.ToggleService) },
-                                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                                    shape = RoundedCornerShape(17.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (state.isRunning) FerinetRed else FerinetCyan,
-                                        contentColor = FerinetBackground
+                                    Text(
+                                        if (connected) "ارتباط رمزگذاری‌شده فعال است" else "با یک لمس، اتصال امن خود را برقرار کن",
+                                        color = FerinetMuted, fontSize = 11.sp
                                     )
-                                ) {
-                                    Text(if (state.isRunning) "قطع اتصال" else "اتصال VPN", fontWeight = FontWeight.Black, fontSize = 16.sp)
-                                }
-                                val currentStatus = state.status
-                                Text(
-                                    when (currentStatus) {
-                                        MainStatus.Connected -> "اتصال برقرار است"
-                                        MainStatus.Disconnected -> "در انتظار اتصال"
-                                        MainStatus.Testing -> "در حال بررسی سرور…"
-                                        is MainStatus.TestProgress -> currentStatus.progress
-                                        is MainStatus.ConnectionTest -> "آزمایش سرور انجام شد"
-                                    },
-                                    color = FerinetMuted,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = FerinetPanel)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(15.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("مانیتور زنده ترافیک", color = FerinetText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    Text("LIVE", color = FerinetCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                                }
-                                TrafficChart(downSamples, upSamples)
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Card(modifier = Modifier.weight(1f), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = FerinetPanelAlt)) {
-                                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            SpeedValue("دانلود", "↓", traffic.downloadBytesPerSecond, FerinetCyan)
-                                            Text("سرعت دریافت", color = FerinetMuted, fontSize = 10.sp)
-                                        }
-                                    }
-                                    Card(modifier = Modifier.weight(1f), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = FerinetPanelAlt)) {
-                                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            SpeedValue("آپلود", "↑", traffic.uploadBytesPerSecond, FerinetBlue)
-                                            Text("سرعت ارسال", color = FerinetMuted, fontSize = 10.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = FerinetPanel)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(15.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("انتخاب سرور", color = FerinetCyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                    OutlinedButton(
-                                        onClick = { showServerList = !showServerList },
-                                        shape = RoundedCornerShape(12.dp)
+                                    Button(
+                                        onClick = { onAction(MainAction.ToggleService) },
+                                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (connected) Color(0xFF6B2638) else FerinetCyan,
+                                            contentColor = if (connected) Color.White else FerinetBackground
+                                        )
                                     ) {
-                                        Text(if (showServerList) "بستن فهرست" else "فهرست کانفیگ‌ها (${servers.size})", color = FerinetCyan)
+                                        Text(if (connected) "قطع اتصال" else "اتصال امن", fontSize = 16.sp, fontWeight = FontWeight.Black)
+                                    }
+                                    val currentStatus = state.status
+                                    Text(
+                                        when (currentStatus) {
+                                            MainStatus.Connected -> "اتصال برقرار است"
+                                            MainStatus.Disconnected -> "در انتظار اتصال"
+                                            MainStatus.Testing -> "در حال بررسی سرور…"
+                                            is MainStatus.TestProgress -> currentStatus.progress
+                                            is MainStatus.ConnectionTest -> "آزمایش سرور انجام شد"
+                                        },
+                                        color = FerinetMuted, fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("مصرف اینترنت", color = FerinetText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text("LIVE MONITOR", color = FerinetCyan, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                            }
+                            TrafficChart(downSamples, upSamples)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Card(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = FerinetPanelAlt)
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("↓  دانلود", color = FerinetCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(formatSpeed(traffic.downloadBytesPerSecond), color = FerinetText, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                                        Text("دریافت داده", color = FerinetMuted, fontSize = 10.sp)
                                     }
                                 }
-                                val selectedServerIndex = servers.indexOfFirst { it.guid == state.selectedGuid }
-                                Text(
-                                    "سرور فعال: " + if (selectedServerIndex >= 0) "FERICONF ${selectedServerIndex + 1}" else "انتخاب نشده",
-                                    color = FerinetMuted,
-                                    fontSize = 12.sp
-                                )
+                                Card(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = FerinetPanelAlt)
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("↑  آپلود", color = FerinetBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(formatSpeed(traffic.uploadBytesPerSecond), color = FerinetText, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                                        Text("ارسال داده", color = FerinetMuted, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = FerinetPanel)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("سرور انتخاب‌شده", color = FerinetText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        val selectedServerIndex = servers.indexOfFirst { it.guid == state.selectedGuid }
+                                        Text(
+                                            if (selectedServerIndex >= 0) "FERICONF ${selectedServerIndex + 1}" else "هنوز سروری انتخاب نشده",
+                                            color = FerinetCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    Box(Modifier.size(42.dp).background(Color(0xFF103448), CircleShape), contentAlignment = Alignment.Center) {
+                                        Text("⌁", color = FerinetCyan, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                                 OutlinedButton(
-                                    onClick = { mainViewModel.testAllRealPing() },
-                                    enabled = servers.isNotEmpty() && !state.isTesting,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
+                                    onClick = { syncCentralSubscription() },
+                                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = FerinetCyan)
                                 ) {
-                                    Text(if (state.isTesting) "در حال تست پینگ..." else "تست پینگ همهٔ کانفیگ‌ها")
+                                    Text("⟳  به‌روزرسانی سرورها", fontWeight = FontWeight.Bold)
                                 }
-                                if (showServerList) {
-                                    if (servers.isEmpty()) {
-                                        Text("هنوز سروری دریافت نشده است. دکمه به‌روزرسانی سرورها را بزن.", color = FerinetMuted, fontSize = 12.sp)
-                                    } else {
-                                        servers.forEachIndexed { index, server ->
-                                            OutlinedButton(
-                                                onClick = { onAction(MainAction.SelectServer(server.guid)) },
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("فهرست کانفیگ‌ها", color = FerinetText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    Text("${servers.size} سرور در اشتراک", color = FerinetMuted, fontSize = 10.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = { showServerList = !showServerList },
+                                    shape = RoundedCornerShape(13.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FerinetCyan)
+                                ) {
+                                    Text(if (showServerList) "جمع‌کردن" else "نمایش")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { mainViewModel.testAllRealPing() },
+                                enabled = servers.isNotEmpty() && !state.isTesting,
+                                modifier = Modifier.fillMaxWidth().height(46.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = FerinetCyan)
+                            ) {
+                                Text(if (state.isTesting) "در حال تست پینگ…" else "◉  تست پینگ همه سرورها")
+                            }
+                            if (showServerList) {
+                                if (servers.isEmpty()) {
+                                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = FerinetPanel)) {
+                                        Text("هنوز کانفیگی دریافت نشده؛ اشتراک را به‌روزرسانی کن.", color = FerinetMuted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                                    }
+                                } else {
+                                    servers.forEachIndexed { index, server ->
+                                        val selected = server.guid == state.selectedGuid
+                                        OutlinedButton(
+                                            onClick = { onAction(MainAction.SelectServer(server.guid)) },
+                                            modifier = Modifier.fillMaxWidth().height(66.dp),
+                                            shape = RoundedCornerShape(17.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = if (selected) Color(0xFF103448) else FerinetPanel,
+                                                contentColor = FerinetText
+                                            )
+                                        ) {
+                                            Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(14.dp),
-                                                colors = ButtonDefaults.outlinedButtonColors(
-                                                    containerColor = if (server.guid == state.selectedGuid) Color(0xFF103448) else FerinetPanelAlt,
-                                                    contentColor = FerinetText
-                                                )
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                                                Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text("FERICONF ${index + 1}", color = if (selected) FerinetCyan else FerinetText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                    Text(server.profile.configType.name, color = FerinetMuted, fontSize = 9.sp)
+                                                }
+                                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(
-                                                        "FERICONF ${index + 1}",
-                                                        color = if (server.guid == state.selectedGuid) FerinetCyan else FerinetText,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        server.profile.configType.name + "  •  " + when {
+                                                        when {
                                                             server.testDelayMillis > 0L -> "${server.testDelayMillis} ms"
-                                                            server.testDelayMillis < 0L -> "پینگ ناموفق"
-                                                            else -> "پینگ: تست‌نشده"
+                                                            server.testDelayMillis < 0L -> "ناموفق"
+                                                            else -> "تست‌نشده"
                                                         },
-                                                        color = FerinetMuted,
-                                                        fontSize = 10.sp
+                                                        color = when {
+                                                            server.testDelayMillis > 0L -> FerinetGreen
+                                                            server.testDelayMillis < 0L -> FerinetRed
+                                                            else -> FerinetMuted
+                                                        },
+                                                        fontWeight = FontWeight.Bold, fontSize = 11.sp
                                                     )
+                                                    Text(if (selected) "سرور فعال" else "انتخاب سرور", color = FerinetMuted, fontSize = 9.sp)
                                                 }
                                             }
                                         }
@@ -399,21 +448,15 @@ class FerinetMainActivity : MainActivity() {
                         }
 
                         OutlinedButton(
-                            onClick = { syncCentralSubscription() },
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("به‌روزرسانی سرورها", color = FerinetCyan, fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(
                             onClick = { onNavigate(MainDestination.Settings) },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(15.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = FerinetMuted)
                         ) {
-                            Text("تنظیمات FERINET", color = FerinetMuted)
+                            Text("تنظیمات برنامه")
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text("FERINET  •  POWERED BY XRAY", color = FerinetMuted, fontSize = 10.sp, modifier = Modifier.fillMaxWidth())
+                        Text("FERINET  •  POWERED BY XRAY", color = FerinetMuted, fontSize = 9.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Spacer(Modifier.height(12.dp))
                     }
                 }
             }
