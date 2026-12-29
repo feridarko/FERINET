@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -205,26 +206,35 @@ class FerinetMainActivity : MainActivity() {
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                            .statusBarsPadding()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("FERINET", color = FerinetText, fontSize = 27.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                                Text("SECURE • FAST • PRIVATE", color = FerinetCyan, fontSize = 10.sp, letterSpacing = 1.4.sp)
-                            }
                             Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .background(FerinetPanelAlt, RoundedCornerShape(15.dp)),
+                                modifier = Modifier.size(62.dp).background(FerinetPanelAlt, RoundedCornerShape(21.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("F", color = FerinetCyan, fontSize = 29.sp, fontWeight = FontWeight.Black)
+                                Canvas(Modifier.size(48.dp)) {
+                                    val shield = Path().apply {
+                                        moveTo(size.width * .5f, size.height * .06f)
+                                        lineTo(size.width * .88f, size.height * .20f)
+                                        lineTo(size.width * .82f, size.height * .64f)
+                                        quadraticTo(size.width * .72f, size.height * .86f, size.width * .5f, size.height * .96f)
+                                        quadraticTo(size.width * .28f, size.height * .86f, size.width * .18f, size.height * .64f)
+                                        lineTo(size.width * .12f, size.height * .20f)
+                                        close()
+                                    }
+                                    drawPath(shield, FerinetCyan.copy(alpha = .85f), style = Stroke(width = 2.dp.toPx()))
+                                }
+                                Text("F", color = FerinetText, fontSize = 29.sp, fontWeight = FontWeight.Black)
                             }
+                            Text("FERINET", color = FerinetText, fontSize = 29.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                            Text("SECURE  •  FAST  •  PRIVATE", color = FerinetCyan, fontSize = 10.sp, letterSpacing = 2.sp)
                         }
 
                         Card(
@@ -238,7 +248,7 @@ class FerinetMainActivity : MainActivity() {
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text("وضعیت اتصال", color = FerinetMuted, fontSize = 13.sp)
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(190.dp)) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(224.dp)) {
                                     Canvas(Modifier.fillMaxSize()) {
                                         val center = Offset(size.width / 2f, size.height / 2f)
                                         val maxRadius = size.minDimension / 2f
@@ -302,12 +312,19 @@ class FerinetMainActivity : MainActivity() {
                                     Text("LIVE", color = FerinetCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
                                 }
                                 TrafficChart(downSamples, upSamples)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    SpeedValue("دانلود", "↓", traffic.downloadBytesPerSecond, FerinetCyan)
-                                    SpeedValue("آپلود", "↑", traffic.uploadBytesPerSecond, FerinetBlue)
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Card(modifier = Modifier.weight(1f), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = FerinetPanelAlt)) {
+                                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            SpeedValue("دانلود", "↓", traffic.downloadBytesPerSecond, FerinetCyan)
+                                            Text("سرعت دریافت", color = FerinetMuted, fontSize = 10.sp)
+                                        }
+                                    }
+                                    Card(modifier = Modifier.weight(1f), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = FerinetPanelAlt)) {
+                                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            SpeedValue("آپلود", "↑", traffic.uploadBytesPerSecond, FerinetBlue)
+                                            Text("سرعت ارسال", color = FerinetMuted, fontSize = 10.sp)
+                                        }
+                                    }
                                 }
                             }
                         }
