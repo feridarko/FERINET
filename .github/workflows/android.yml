@@ -69,6 +69,7 @@ jobs:
           APP="upstream/v2rayNG/V2rayNG/app/src/main"
           mkdir -p "$APP/java/com/v2ray/ang/ui/mobile/main"
           cp upstream-overlay/FerinetMainActivity.kt "$APP/java/com/v2ray/ang/ui/mobile/main/FerinetMainActivity.kt"
+          cp upstream-overlay/FerinetWireGuard.kt "$APP/java/com/v2ray/ang/ui/mobile/main/FerinetWireGuard.kt"
           python3 - <<'PY'
           from pathlib import Path
           manifest = Path("upstream/v2rayNG/V2rayNG/app/src/main/AndroidManifest.xml")
@@ -169,6 +170,19 @@ jobs:
               s = s.replace(old, new, 1)
           elif new not in s:
               raise SystemExit("Notification speed guard not found")
+          p.write_text(s)
+          PY
+
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("upstream/v2rayNG/V2rayNG/app/build.gradle.kts")
+          s = p.read_text()
+          marker = "dependencies {"
+          dependency = '    implementation("com.zaneschepke:amneziawg-android:2.3.7")'
+          if dependency not in s:
+              if marker not in s:
+                  raise SystemExit("Gradle dependencies block not found")
+              s = s.replace(marker, marker + "\\n" + dependency, 1)
           p.write_text(s)
           PY
 
