@@ -43,7 +43,10 @@ internal object FerinetWireGuard {
         override fun isMetered() = false
     }
 
-    private const val SOURCE = "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/wireguard.txt"
+    private val SOURCES = listOf(
+        "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/wireguard.txt",
+        "https://raw.githubusercontent.com/Argh73/VpnConfigCollector/main/Splitted-By-Protocol/WireGuard.txt"
+    )
     private const val PROBE = "https://cp.cloudflare.com/generate_204"
 
     suspend fun toggle(context: Context) = mutex.withLock {
@@ -59,9 +62,22 @@ internal object FerinetWireGuard {
         mutable.value = UiState(Phase.FETCHING, "دریافت سرورهای عمومی…")
         try {
             // Fetch and validate the pool before interrupting an existing Xray connection.
-            val raw = withContext(Dispatchers.IO) { download() }
-            val candidates = parse(raw).distinctBy { it.config }.take(30)
-            check(candidates.isNotEmpty()) { "کانفیگ WireGuard معتبر پیدا نشد." }
+            val pools = MutableList<List<Candidate>?>(SOURCES.size) { null }
+            SOURCES.forEachIndexed { index, source ->
+                try {
+                    pools[index] = parse(withContext(Dispatchers.IO) { download(source) })
+                } catch (_: Exception) {
+                    // One public source may be unavailable; continue with the others.
+                }
+            }
+            val primary = pools.getOrNull(0).orEmpty()
+            val backup = pools.getOrNull(1).orEmpty()
+            val candidates = when {
+                primary.isEmpty() -> backup.take(30)
+                backup.isEmpty() -> primary.take(30)
+                else -> (primary.take(20) + backup.take(10)).distinctBy { it.config }.take(30)
+            }
+            check(candidates.isNotEmpty()) { "از هیچ‌کدام از منابع عمومی کانفیگ WireGuard معتبر دریافت نشد." }
 
             if (CoreServiceManager.isRunning()) {
                 val control = CoreServiceManager.serviceControl?.get()
@@ -125,8 +141,8 @@ internal object FerinetWireGuard {
         }
     }
 
-    private fun download(): String {
-        val c = URL(SOURCE).openConnection() as HttpURLConnection
+    private fun download(source: String): String {
+        val c = URL(source).openConnection() as HttpURLConnection
         c.connectTimeout = 10000
         c.readTimeout = 15000
         c.setRequestProperty("User-Agent", "FERINET-Android")
