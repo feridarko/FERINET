@@ -125,25 +125,48 @@ class FerinetMainActivity : MainActivity() {
         centralSyncInProgress = true
         lifecycleScope.launch {
             try {
-                // Register the fixed Worker URL as a real v2rayNG subscription once.
-                // v2rayNG then owns refresh, parsing, replacement and persistent storage.
-                val centralSubscriptionId = withContext(Dispatchers.IO) {
+                // Wait for MainViewModel's asynchronous initial group load before selecting.
+                var centralSubscriptionId = withContext(Dispatchers.IO) {
                     MmkvManager.decodeSubscriptions().firstOrNull {
                         it.subscription.url == CENTRAL_SUBSCRIPTION_ENDPOINT
                     }?.guid
                 }
-                if (centralSubscriptionId != null) {
-                    // Select the actual central subscription group before updating it.
-                    // Selecting the blank "All" group is not reliable when that tab is disabled.
-                    mainViewModel.onAction(MainAction.SelectGroup(centralSubscriptionId))
-                    mainViewModel.onAction(MainAction.UpdateSubscriptions)
-                } else {
+
+                if (centralSubscriptionId == null) {
+                    // ImportBatchConfig runs asynchronously and registers the URL as a subscription.
                     mainViewModel.onAction(MainAction.ImportBatchConfig(CENTRAL_SUBSCRIPTION_ENDPOINT))
+                    withTimeoutOrNull(30_000L) {
+                        while (centralSubscriptionId == null) {
+                            delay(250L)
+                            centralSubscriptionId = withContext(Dispatchers.IO) {
+                                MmkvManager.decodeSubscriptions().firstOrNull {
+                                    it.subscription.url == CENTRAL_SUBSCRIPTION_ENDPOINT
+                                }?.guid
+                            }
+                        }
+                    }
                 }
+
+                val subscriptionId = centralSubscriptionId
+                    ?: error("اشتراک مرکزی در برنامه ثبت نشد")
+
+                // SelectGroup ignores IDs until setupGroupTab has populated uiState.groups.
+                val groupReady = withTimeoutOrNull(30_000L) {
+                    mainViewModel.uiState.first { state -> state.groups.any { it.id == subscriptionId } }
+                }
+                if (groupReady == null) error("گروه اشتراک مرکزی بارگذاری نشد")
+
+                mainViewModel.onAction(MainAction.SelectGroup(subscriptionId))
+                // SelectGroup updates selectedGroupId synchronously; wait for that state before refreshing.
+                withTimeoutOrNull(5_000L) {
+                    mainViewModel.uiState.first { it.selectedGroupId == subscriptionId }
+                } ?: error("انتخاب گروه اشتراک انجام نشد")
+
+                mainViewModel.onAction(MainAction.UpdateSubscriptions)
             } catch (error: Exception) {
                 Toast.makeText(
                     this@FerinetMainActivity,
-                    "آماده‌سازی اشتراک مرکزی ناموفق بود: ${error.message ?: error.javaClass.simpleName}",
+                    "به‌روزرسانی سرورها ناموفق بود: ${error.message ?: error.javaClass.simpleName}",
                     Toast.LENGTH_LONG
                 ).show()
             } finally {
