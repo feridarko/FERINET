@@ -77,29 +77,28 @@ jobs:
           from pathlib import Path
           manifest = Path("upstream/v2rayNG/V2rayNG/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
-          launcher = """            <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-          """
-          if text.count(launcher) != 1:
+          import re
+          text, removed = re.subn(
+              r'            <intent-filter>\s*<action android:name="android.intent.action.MAIN" />\s*<category android:name="android.intent.category.LAUNCHER" />\s*</intent-filter>',
+              '',
+              text,
+              count=1
+          )
+          if removed != 1:
               raise SystemExit("Expected exactly one existing v2rayNG launcher filter")
-          text = text.replace(launcher, "", 1)
-          anchor = """        <activity
-                  android:name=".ui.mobile.main.MainActivity"
-          """
+          anchor = '        <activity\\n            android:name=".ui.mobile.main.MainActivity"'
           if text.count(anchor) != 1:
               raise SystemExit("Could not locate upstream MainActivity declaration")
-          custom = """        <activity
-                  android:name=".ui.mobile.main.FerinetMainActivity"
-                  android:exported="true"
-                  android:launchMode="singleTask">
-                  <intent-filter>
-                      <action android:name="android.intent.action.MAIN" />
-                      <category android:name="android.intent.category.LAUNCHER" />
-                  </intent-filter>
-              </activity>
-          """
+          custom = '''        <activity
+              android:name=".ui.mobile.main.FerinetMainActivity"
+              android:exported="true"
+              android:launchMode="singleTask">
+              <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+              </intent-filter>
+          </activity>
+          '''
           text = text.replace(anchor, custom + anchor, 1)
           manifest.write_text(text)
           PY
