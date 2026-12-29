@@ -1,0 +1,218 @@
+package com.v2ray.ang.ui.mobile.main
+
+import android.content.Context
+import com.v2ray.ang.core.CoreServiceManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.amnezia.awg.backend.GoBackend
+import org.amnezia.awg.backend.NoopTunnelActionHandler
+import org.amnezia.awg.backend.Tunnel
+import org.amnezia.awg.config.Config
+import java.io.BufferedReader
+import java.io.StringReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLDecoder
+import java.util.Base64
+
+internal object FerinetWireGuard {
+    enum class Phase { IDLE, FETCHING, CONNECTING, CONNECTED, FAILED }
+    data class UiState(
+        val phase: Phase = Phase.IDLE,
+        val message: String = "اتصال مستقل WireGuard",
+        val serverName: String = "",
+        val latencyMs: Long = -1,
+        val tried: Int = 0,
+        val total: Int = 0
+    )
+    private data class Candidate(val name: String, val config: String)
+
+    private val mutex = Mutex()
+    private val mutable = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = mutable
+    private var backend: GoBackend? = null
+    private val tunnel = object : Tunnel {
+        override fun getName() = "FERINET-WG"
+        override fun onStateChange(newState: Tunnel.State) = Unit
+        override fun isIpv4ResolutionPreferred() = true
+        override fun isMetered() = false
+    }
+
+    private const val SOURCE = "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/wireguard.txt"
+    private const val PROBE = "https://cp.cloudflare.com/generate_204"
+
+    suspend fun toggle(context: Context) = mutex.withLock {
+        if (mutable.value.phase == Phase.CONNECTED) disconnectInternal()
+        else connectInternal(context.applicationContext)
+    }
+
+    suspend fun disconnectForXray() = mutex.withLock {
+        if (mutable.value.phase == Phase.CONNECTED || mutable.value.phase == Phase.CONNECTING) disconnectInternal()
+    }
+
+    private suspend fun connectInternal(context: Context) {
+        mutable.value = UiState(Phase.FETCHING, "دریافت سرورهای عمومی…")
+        try {
+            if (CoreServiceManager.isRunning()) {
+                val control = CoreServiceManager.serviceControl?.get()
+                    ?: error("سرویس Xray در دسترس نیست.")
+                control.stopService()
+                repeat(20) {
+                    if (CoreServiceManager.isRunning()) delay(150)
+                }
+                check(!CoreServiceManager.isRunning()) { "قطع اتصال Xray انجام نشد." }
+                delay(500)
+            }
+
+            val raw = withContext(Dispatchers.IO) { download() }
+            val candidates = parse(raw).distinctBy { it.config }.take(30)
+            check(candidates.isNotEmpty()) { "کانفیگ WireGuard معتبر پیدا نشد." }
+
+            val engine = backend ?: GoBackend(context, NoopTunnelActionHandler()).also { backend = it }
+            candidates.forEachIndexed { index, candidate ->
+                mutable.value = UiState(
+                    Phase.CONNECTING,
+                    "آزمایش سرور \${index + 1} از \${candidates.size}",
+                    candidate.name, tried = index + 1, total = candidates.size
+                )
+                try {
+                    val config = Config.parse(BufferedReader(StringReader(candidate.config)))
+                    engine.setState(tunnel, Tunnel.State.UP, config)
+                    delay(3500)
+                    val latency = withContext(Dispatchers.IO) { probe() }
+                    if (latency >= 0) {
+                        mutable.value = UiState(
+                            Phase.CONNECTED, "اتصال برقرار شد و اینترنت آزمایش شد.",
+                            candidate.name, latency, index + 1, candidates.size
+                        )
+                        return
+                    }
+                    engine.setState(tunnel, Tunnel.State.DOWN, null)
+                } catch (_: Exception) {
+                    runCatching { engine.setState(tunnel, Tunnel.State.DOWN, null) }
+                }
+            }
+            error("هیچ‌یک از \${candidates.size} سرور بررسی‌شده اینترنت قابل‌استفاده نداشت.")
+        } catch (e: Exception) {
+            runCatching { backend?.setState(tunnel, Tunnel.State.DOWN, null) }
+            mutable.value = UiState(Phase.FAILED, e.message ?: "اتصال WireGuard ناموفق بود.")
+        }
+    }
+
+    private suspend fun disconnectInternal() {
+        mutable.value = mutable.value.copy(phase = Phase.CONNECTING, message = "در حال قطع WireGuard…")
+        try {
+            withContext(Dispatchers.IO) { backend?.setState(tunnel, Tunnel.State.DOWN, null) }
+            mutable.value = UiState(Phase.IDLE, "WireGuard قطع شد.")
+        } catch (e: Exception) {
+            mutable.value = UiState(Phase.FAILED, e.message ?: "قطع WireGuard ناموفق بود.")
+        }
+    }
+
+    private fun download(): String {
+        val c = URL(SOURCE).openConnection() as HttpURLConnection
+        c.connectTimeout = 10000
+        c.readTimeout = 15000
+        c.setRequestProperty("User-Agent", "FERINET-Android")
+        return try {
+            check(c.responseCode == 200) { "دریافت فهرست سرورها ناموفق بود (HTTP \${c.responseCode})." }
+            c.inputStream.bufferedReader().use {
+                it.readText().also { body -> check(body.length <= 5_000_000) { "فهرست سرورها بیش از حد بزرگ است." } }
+            }
+        } finally { c.disconnect() }
+    }
+
+    private fun parse(input: String): List<Candidate> {
+        val body = if (input.contains("wireguard://", true)) input else
+            runCatching { String(Base64.getMimeDecoder().decode(input.trim()), Charsets.UTF_8) }.getOrDefault(input)
+        val seen = HashSet<String>()
+        return body.lineSequence().mapNotNull { line ->
+            val s = line.trim()
+            if (!s.startsWith("wireguard://", true) && !s.startsWith("wg://", true)) null
+            else parseUri(s)?.takeIf { seen.add(it.config) }
+        }.toList()
+    }
+
+    private fun parseUri(raw: String): Candidate? = runCatching {
+        val rest = raw.substringAfter("://")
+        val hash = rest.indexOf('#')
+        val name = if (hash >= 0) decode(rest.substring(hash + 1)).replace(Regex("[\\p{Cntrl}]"), " ").trim().take(48) else ""
+        val noHash = if (hash >= 0) rest.substring(0, hash) else rest
+        val qAt = noHash.indexOf('?')
+        val authority = (if (qAt >= 0) noHash.substring(0, qAt) else noHash).trimEnd('/')
+        val at = authority.lastIndexOf('@')
+        if (at <= 0) return null
+        val privateKey = decode(authority.substring(0, at)).trim()
+        val endpoint = authority.substring(at + 1)
+        val host: String
+        val port: Int
+        if (endpoint.startsWith("[")) {
+            val end = endpoint.indexOf(']')
+            if (end < 0) return null
+            host = endpoint.substring(1, end)
+            port = endpoint.substring(end + 1).removePrefix(":").toIntOrNull() ?: return null
+        } else {
+            val colon = endpoint.lastIndexOf(':')
+            if (colon <= 0) return null
+            host = endpoint.substring(0, colon)
+            port = endpoint.substring(colon + 1).toIntOrNull() ?: return null
+        }
+        if (host.isBlank() || port !in 1..65535 || !keyOk(privateKey)) return null
+        val p = linkedMapOf<String, String>()
+        if (qAt >= 0) noHash.substring(qAt + 1).split('&').forEach { pair ->
+            val eq = pair.indexOf('=')
+            if (eq > 0) p.putIfAbsent(decode(pair.substring(0, eq)).lowercase(), decode(pair.substring(eq + 1)))
+        }
+        val pub = (p["publickey"] ?: p["public_key"] ?: p["pk"]).orEmpty()
+        if (!keyOk(pub)) return null
+        val addresses = (p["address"] ?: p["ip"]).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (addresses.isEmpty()) return null
+        val dns = p["dns"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val jc = (p["wnoisecount"]?.substringBefore('-')?.toIntOrNull() ?: p["jc"]?.toIntOrNull())?.coerceIn(0, 128)
+        val sizes = p["wpayloadsize"]?.split('-')?.mapNotNull { it.toIntOrNull() }
+        val config = buildString {
+            appendLine("[Interface]")
+            appendLine("PrivateKey = $privateKey")
+            appendLine("Address = \${addresses.joinToString(", ")}")
+            appendLine("DNS = \${(dns.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }).joinToString(", ")}")
+            p["mtu"]?.toIntOrNull()?.takeIf { it in 576..1500 }?.let { appendLine("MTU = $it") }
+            jc?.let { appendLine("Jc = $it") }
+            sizes?.getOrNull(0)?.let { appendLine("Jmin = \${it.coerceIn(1, 1200)}") }
+            sizes?.getOrNull(1)?.let { appendLine("Jmax = \${it.coerceIn(2, 1280)}") }
+            listOf("s1", "s2", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5").forEach { key ->
+                p[key]?.takeIf { it.isNotBlank() }?.let { appendLine("\${key.uppercase()} = $it") }
+            }
+            appendLine()
+            appendLine("[Peer]")
+            appendLine("PublicKey = $pub")
+            (p["presharedkey"] ?: p["psk"])?.takeIf { keyOk(it) }?.let { appendLine("PresharedKey = $it") }
+            appendLine("AllowedIPs = 0.0.0.0/0, ::/0")
+            appendLine("Endpoint = \${if (host.contains(':')) "[$host]" else host}:$port")
+            appendLine("PersistentKeepalive = \${(p["keepalive"] ?: p["persistent_keepalive"])?.toIntOrNull()?.coerceIn(0, 65535) ?: 25}")
+        }
+        Candidate(name.ifBlank { host }, config)
+    }.getOrNull()
+
+    private fun decode(s: String) = runCatching {
+        URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
+    }.getOrDefault(s)
+
+    private fun keyOk(s: String) = runCatching { Base64.getDecoder().decode(s).size == 32 }.getOrDefault(false)
+
+    private fun probe(): Long {
+        val start = System.currentTimeMillis()
+        val c = URL(PROBE).openConnection() as HttpURLConnection
+        c.connectTimeout = 7000
+        c.readTimeout = 7000
+        c.instanceFollowRedirects = false
+        c.setRequestProperty("Cache-Control", "no-cache")
+        return try { if (c.responseCode == 204) System.currentTimeMillis() - start else -1 }
+        catch (_: Exception) { -1 }
+        finally { c.disconnect() }
+    }
+}
