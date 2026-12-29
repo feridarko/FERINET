@@ -121,6 +121,12 @@ jobs:
           if source.count(anchor) != 1:
               raise SystemExit("Could not locate SubEditActivity subscription initialization")
           activity.write_text(source.replace(anchor, addition, 1))
+          save_anchor = "onSave = { item -> viewModel.saveSubscription(editSubId, item) },"
+          save_replacement = "onSave = { item -> viewModel.saveSubscription(editSubId.ifEmpty { Utils.getUuid() }, item) },"
+          if source.count(save_anchor) != 1:
+              raise SystemExit("Could not locate new-subscription save callback")
+          updated = activity.read_text()
+          activity.write_text(updated.replace(save_anchor, save_replacement, 1))
           PY
           sed -i 's#<string name="app_name" translatable="false">v2rayNG</string>#<string name="app_name" translatable="false">FERINET</string>#' "$APP/res/values/strings.xml"
 
