@@ -79,7 +79,7 @@ class FerinetHiddifyVpnService : VpnService() {
                     .baseUrl("http://127.0.0.1:17079")
                     .build()
                 val profiles = grpc.create(ProfileServiceClient::class)
-                val response = profiles.addProfile().executeBlocking(
+                val response = profiles.AddProfile().executeBlocking(
                     AddProfileRequest(profileUrl, "", "FERINET Free", true)
                 )
                 if (response.profile == null) {
