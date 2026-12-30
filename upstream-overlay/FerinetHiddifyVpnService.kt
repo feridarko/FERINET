@@ -67,7 +67,13 @@ class FerinetHiddifyVpnService : VpnService() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        enterForeground()
+        try {
+            enterForeground()
+        } catch (e: Exception) {
+            Log.e(TAG, "Cannot enter VPN foreground mode", e)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         Thread {
             try {
                 val root = File(filesDir, "hiddify").apply { mkdirs() }
@@ -114,6 +120,11 @@ class FerinetHiddifyVpnService : VpnService() {
                 started = true
             } catch (e: Exception) {
                 Log.e(TAG, "Hiddify core start failed", e)
+                stopCore()
+                android.os.Handler(mainLooper).post {
+                    android.widget.Toast.makeText(this, "راه‌اندازی Hiddify ناموفق بود: ${e.message ?: e.javaClass.simpleName}", android.widget.Toast.LENGTH_LONG).show()
+                }
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         }.start()
