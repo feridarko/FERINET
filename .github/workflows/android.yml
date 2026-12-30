@@ -2,6 +2,8 @@ name: Build FERINET Android VPN
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
