@@ -160,6 +160,19 @@ class FerinetMainActivity : MainActivity() {
     private val downloadHistory = mutableStateListOf<Float>()
     private val uploadHistory = mutableStateListOf<Float>()
     private val serverCountryFlags = mutableStateMapOf<String, String>()
+    private var pendingHiddifyProfileUrl: String? = null
+    private val hiddifyPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val url = pendingHiddifyProfileUrl
+        pendingHiddifyProfileUrl = null
+        if (result.resultCode == Activity.RESULT_OK && !url.isNullOrBlank()) {
+            launchHiddifyService(url)
+        } else {
+            Toast.makeText(this, "اجازهٔ اتصال VPN داده نشد.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private val wireGuardPermissionRequest = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -168,6 +181,27 @@ class FerinetMainActivity : MainActivity() {
         } else {
             Toast.makeText(this, "اجازهٔ اتصال VPN داده نشد.", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun connectHiddifyProfile(url: String) {
+        pendingHiddifyProfileUrl = url
+        val permissionIntent = VpnService.prepare(this)
+        if (permissionIntent != null) {
+            hiddifyPermissionRequest.launch(permissionIntent)
+        } else {
+            pendingHiddifyProfileUrl = null
+            launchHiddifyService(url)
+        }
+    }
+
+    private fun launchHiddifyService(url: String) {
+        val intent = FerinetHiddifyVpnService.startIntent(this, url)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+        Toast.makeText(this, "درخواست اتصال با موتور Hiddify ارسال شد.", Toast.LENGTH_LONG).show()
     }
 
     private fun startWireGuardConnection() {
@@ -561,21 +595,21 @@ class FerinetMainActivity : MainActivity() {
                                                         if (profile.consentFa.isNotBlank()) {
                                                             Text(profile.consentFa, color = FerinetMuted, fontSize = 10.sp)
                                                         }
-                                                        if (profile.isMix) {
-                                                            Text("سازگار با مسیر واردسازی Xray (پروتکل‌های پشتیبانی‌شده)", color = FerinetGreen, fontSize = 10.sp)
-                                                            Button(
-                                                                onClick = {
-                                                                    showHiddifyProfiles = false
-                                                                    onAction(MainAction.ImportBatchConfig(profile.url))
-                                                                    Toast.makeText(this@FerinetMainActivity, "درخواست افزودن پروفایل ارسال شد؛ نتیجه را در فهرست سرورها بررسی کن.", Toast.LENGTH_LONG).show()
-                                                                },
-                                                                modifier = Modifier.fillMaxWidth(),
-                                                                colors = ButtonDefaults.buttonColors(containerColor = FerinetCyan, contentColor = FerinetBackground)
-                                                            ) {
-                                                                Text("افزودن پروفایل")
-                                                            }
-                                                        } else {
-                                                            Text("این پروفایل به هستهٔ Hiddify / sing-box نیاز دارد و فعلاً در FERINET قابل اجرا نیست.", color = FerinetMuted, fontSize = 10.sp)
+                                                        Text(
+                                                            if (profile.isMix) "پروفایل Mix · اجرای مستقیم با موتور Hiddify"
+                                                            else "اجرای پروفایل با موتور Hiddify / sing-box",
+                                                            color = FerinetGreen,
+                                                            fontSize = 10.sp
+                                                        )
+                                                        Button(
+                                                            onClick = {
+                                                                showHiddifyProfiles = false
+                                                                connectHiddifyProfile(profile.url)
+                                                            },
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            colors = ButtonDefaults.buttonColors(containerColor = FerinetCyan, contentColor = FerinetBackground)
+                                                        ) {
+                                                            Text("اتصال با Hiddify")
                                                         }
                                                     }
                                                 }
