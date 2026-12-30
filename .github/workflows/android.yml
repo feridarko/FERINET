@@ -200,8 +200,10 @@ jobs:
               "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
           ):
-              declaration = f'<uses-permission android:name="{permission}" />'
-              if declaration not in text:
+              # Upstream may declare these permissions with additional attributes.
+              # Check the android:name attribute to avoid duplicate manifest entries.
+              if f'android:name="{permission}"' not in text:
+                  declaration = f'<uses-permission android:name="{permission}" />'
                   text = text.replace("<application", declaration + "\\n    <application", 1)
           service_anchor = "        <service" + chr(10) + '            android:name=".service.CoreVpnService"'
           if service_anchor not in text:
