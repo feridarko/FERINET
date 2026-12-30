@@ -109,8 +109,13 @@ jobs:
             javap -classpath /tmp/hcore.jar -public com.hiddify.core.SetupOptions
             echo "=== NetworkInterface ==="
             javap -classpath /tmp/hcore.jar -public com.hiddify.core.NetworkInterface
-            echo "=== Other public classes ==="
-            jar tf /tmp/hcore.jar | grep '^com/hiddify/core/.*class' | head -200
+            echo "=== Full public API for sing-ffi interfaces and value types ==="
+            for cls in CoreStoppedListener PlatformInterface TunOptions RoutePrefix SetupOptions NetworkInterface ConnectionOwner LocalDNSTransport PlatformUser WIFIState Notification NeighborEntry LocalDNSExchangeResult LocalDNSLookupResult AutoRedirectSession BridgeOptions BridgeSession ShellSession InterfaceUpdateListenerRef NeighborUpdateListenerRef AutoRedirectHandlerRef; do
+              echo "--- $cls ---"
+              javap -classpath /tmp/hcore.jar -p "com.hiddify.core.$cls" 2>&1 || true
+            done
+            echo "=== All class files ==="
+            jar tf /tmp/hcore.jar | grep '^com/hiddify/core/.*class' | sort
           } | tee hiddify-core-api/public-api.txt
       - name: Upload Hiddify API inspection
         uses: actions/upload-artifact@v4
