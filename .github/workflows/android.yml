@@ -196,6 +196,13 @@ jobs:
           </activity>
           '''
           text = text.replace(anchor, custom + anchor, 1)
+          for permission in (
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+          ):
+              declaration = f'<uses-permission android:name="{permission}" />'
+              if declaration not in text:
+                  text = text.replace("<application", declaration + "\\n    <application", 1)
           service_anchor = "        <service" + chr(10) + '            android:name=".service.CoreVpnService"'
           if service_anchor not in text:
               raise SystemExit("Could not locate upstream VPN service declaration")
