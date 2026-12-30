@@ -300,30 +300,6 @@ internal object FerinetWireGuard {
             connection.disconnect()
         }
     }
-    private fun download(source: String): String {
-        val c = URL(source).openConnection() as HttpURLConnection
-        c.connectTimeout = 10000
-        c.readTimeout = 15000
-        c.setRequestProperty("User-Agent", "FERINET-Android")
-        return try {
-            check(c.responseCode == 200) { "دریافت فهرست سرورها ناموفق بود (HTTP ${c.responseCode})." }
-            c.inputStream.bufferedReader().use {
-                it.readText().also { body -> check(body.length <= 5_000_000) { "فهرست سرورها بیش از حد بزرگ است." } }
-            }
-        } finally { c.disconnect() }
-    }
-
-    private fun parse(input: String): List<Candidate> {
-        val body = if (input.contains("wireguard://", true)) input else
-            runCatching { String(Base64.decode(input.trim(), Base64.DEFAULT), Charsets.UTF_8) }.getOrDefault(input)
-        val seen = HashSet<String>()
-        return body.lineSequence().mapNotNull { line ->
-            val s = line.trim()
-            if (!s.startsWith("wireguard://", true) && !s.startsWith("wg://", true)) null
-            else parseUri(s)?.takeIf { seen.add(it.config) }
-        }.toList()
-    }
-
     private fun parseUri(raw: String): Candidate? {
         return try {
         val rest = raw.substringAfter("://")
