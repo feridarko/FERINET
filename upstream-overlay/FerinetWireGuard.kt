@@ -23,7 +23,6 @@ import java.io.BufferedReader
 import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLDecoder
 import org.json.JSONObject
 
 internal object FerinetWireGuard {
@@ -300,86 +299,6 @@ internal object FerinetWireGuard {
             connection.disconnect()
         }
     }
-    private fun parseUri(raw: String): Candidate? {
-        return try {
-        val rest = raw.substringAfter("://")
-        val hash = rest.indexOf('#')
-        val name = if (hash >= 0) decode(rest.substring(hash + 1)).replace(Regex("[\\p{Cntrl}]"), " ").trim().take(48) else ""
-        val noHash = if (hash >= 0) rest.substring(0, hash) else rest
-        val qAt = noHash.indexOf('?')
-        val authority = (if (qAt >= 0) noHash.substring(0, qAt) else noHash).trimEnd('/')
-        val at = authority.lastIndexOf('@')
-        if (at <= 0) return null
-        val privateKey = decode(authority.substring(0, at)).trim()
-        val endpoint = authority.substring(at + 1)
-        val host: String
-        val port: Int
-        if (endpoint.startsWith("[")) {
-            val end = endpoint.indexOf(']')
-            if (end < 0) return null
-            host = endpoint.substring(1, end)
-            port = endpoint.substring(end + 1).removePrefix(":").toIntOrNull() ?: return null
-        } else {
-            val colon = endpoint.lastIndexOf(':')
-            if (colon <= 0) return null
-            host = endpoint.substring(0, colon)
-            port = endpoint.substring(colon + 1).toIntOrNull() ?: return null
-        }
-        if (host.isBlank() || port !in 1..65535 || !keyOk(privateKey)) return null
-        val p = linkedMapOf<String, String>()
-        if (qAt >= 0) noHash.substring(qAt + 1).split('&').forEach { pair ->
-            val eq = pair.indexOf('=')
-            if (eq > 0) p.putIfAbsent(decode(pair.substring(0, eq)).lowercase(), decode(pair.substring(eq + 1)))
-        }
-        val pub = (p["publickey"] ?: p["public_key"] ?: p["pk"]).orEmpty()
-        if (!keyOk(pub)) return null
-        val addresses = (p["address"] ?: p["ip"]).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        if (addresses.isEmpty()) return null
-        val dns = p["dns"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-        val jc = (p["wnoisecount"]?.substringBefore('-')?.toIntOrNull() ?: p["jc"]?.toIntOrNull())
-            ?.takeIf { it > 0 }?.coerceAtMost(128)
-        val sizes = p["wpayloadsize"]?.split('-')?.mapNotNull { it.toIntOrNull() }
-        val rawMin = sizes?.getOrNull(0) ?: p["jmin"]?.toIntOrNull() ?: 40
-        val rawMax = sizes?.getOrNull(1) ?: p["jmax"]?.toIntOrNull() ?: 70
-        val safeMin = minOf(rawMin.coerceIn(1, 1200), rawMax.coerceIn(2, 1280) - 1).coerceAtLeast(1)
-        val safeMax = maxOf(rawMax.coerceIn(2, 1280), rawMin.coerceIn(1, 1200) + 1)
-        val addressValue = addresses.joinToString(", ")
-        val dnsValue = (dns.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }).joinToString(", ")
-        val endpointHost = if (host.contains(':')) "[$host]" else host
-        val keepaliveValue = (p["keepalive"] ?: p["persistent_keepalive"])
-            ?.toIntOrNull()?.coerceIn(0, 65535) ?: 25
-        val config = buildString {
-            appendLine("[Interface]")
-            appendLine("PrivateKey = " + privateKey)
-            appendLine("Address = " + addressValue)
-            appendLine("DNS = " + dnsValue)
-            p["mtu"]?.toIntOrNull()?.takeIf { it in 576..1500 }?.let { appendLine("MTU = $it") }
-            jc?.let {
-                appendLine("Jc = $it")
-                appendLine("Jmin = $safeMin")
-                appendLine("Jmax = $safeMax")
-            }
-            listOf("s1", "s2", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5").forEach { key ->
-                p[key]?.takeIf { it.isNotBlank() }?.let { appendLine("${key.uppercase()} = $it") }
-            }
-            appendLine()
-            appendLine("[Peer]")
-            appendLine("PublicKey = $pub")
-            (p["presharedkey"] ?: p["psk"])?.takeIf { keyOk(it) }?.let { appendLine("PresharedKey = $it") }
-            appendLine("AllowedIPs = 0.0.0.0/0, ::/0")
-            appendLine("Endpoint = " + endpointHost + ":" + port)
-            appendLine("PersistentKeepalive = " + keepaliveValue)
-        }
-        Candidate(name.ifBlank { host }, config)
-        } catch (_: Exception) { null }
-    }
-
-    private fun decode(s: String) = runCatching {
-        URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
-    }.getOrDefault(s)
-
-    private fun keyOk(s: String) = runCatching { Base64.decode(s, Base64.DEFAULT).size == 32 }.getOrDefault(false)
-
     private fun probe(): Long {
         val start = System.currentTimeMillis()
         val c = URL(PROBE).openConnection() as HttpURLConnection
