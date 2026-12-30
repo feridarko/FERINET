@@ -102,11 +102,11 @@ jobs:
           s = p.read_text()
           plugin = '    id("com.squareup.wire") version "6.4.7"'
           if plugin not in s:
-              anchor = 'plugins {\\n'
+              anchor = 'plugins {\n'
               if anchor not in s:
                   raise SystemExit("Could not find Android app plugins block for Wire")
-              s = s.replace(anchor, anchor + plugin + "\\n", 1)
-          wire = '''\\nwire {\\n    kotlin {\\n        android = true\\n    }\\n    protoPath {\\n        srcDir("src/main/protos")\\n    }\\n    sourcePath {\\n        srcDir("src/main/protos")\\n        include("**")\\n    }\\n}\\n'''
+              s = s.replace(anchor, anchor + plugin + "\n", 1)
+          wire = '''\nwire {\n    kotlin {\n        android = true\n    }\n    protoPath {\n        srcDir("src/main/protos")\n    }\n    sourcePath {\n        srcDir("src/main/protos")\n        include("**")\n    }\n}\n'''
           if 'wire {' not in s:
               s += wire
           dependency = '    implementation("com.squareup.wire:wire-grpc-client:6.4.7")'
@@ -114,7 +114,7 @@ jobs:
               anchor = "dependencies {"
               if anchor not in s:
                   raise SystemExit("Could not find Android app dependencies block")
-              s = s.replace(anchor, anchor + "\\n" + dependency, 1)
+              s = s.replace(anchor, anchor + "\n" + dependency, 1)
           p.write_text(s)
           PY
 
