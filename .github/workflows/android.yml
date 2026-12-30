@@ -163,6 +163,7 @@ jobs:
           mkdir -p "$APP/java/com/v2ray/ang/ui/mobile/main"
           cp upstream-overlay/FerinetMainActivity.kt "$APP/java/com/v2ray/ang/ui/mobile/main/FerinetMainActivity.kt"
           cp upstream-overlay/FerinetWireGuard.kt "$APP/java/com/v2ray/ang/ui/mobile/main/FerinetWireGuard.kt"
+          cp upstream-overlay/FerinetHiddifyVpnService.kt "$APP/java/com/v2ray/ang/ui/mobile/main/FerinetHiddifyVpnService.kt"
           python3 - <<'PY'
           from pathlib import Path
           manifest = Path("upstream/v2rayNG/V2rayNG/app/src/main/AndroidManifest.xml")
@@ -190,6 +191,24 @@ jobs:
           </activity>
           '''
           text = text.replace(anchor, custom + anchor, 1)
+          service_anchor = "        <service" + chr(10) + '            android:name=".service.CoreVpnService"'
+          if service_anchor not in text:
+              raise SystemExit("Could not locate upstream VPN service declaration")
+          hiddify_service = '''        <service
+              android:name=".ui.mobile.main.FerinetHiddifyVpnService"
+              android:enabled="true"
+              android:exported="false"
+              android:foregroundServiceType="specialUse"
+              android:permission="android.permission.BIND_VPN_SERVICE">
+              <intent-filter>
+                  <action android:name="android.net.VpnService" />
+              </intent-filter>
+              <property
+                  android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                  android:value="vpn" />
+          </service>
+          '''
+          text = text.replace(service_anchor, hiddify_service + service_anchor, 1)
           manifest.write_text(text)
           PY
           python3 - <<'PY'
