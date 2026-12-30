@@ -87,6 +87,51 @@ private val FerinetText = Color(0xFFEAFBFF)
 private val FerinetGreen = Color(0xFF48F0B4)
 private val FerinetRed = Color(0xFFFF647C)
 private const val CENTRAL_SUBSCRIPTION_ENDPOINT = "https://ferinet-subscription.njferi2.workers.dev/"
+private const val HIDDIFY_FREE_PROFILES_URL = "https://raw.githubusercontent.com/hiddify/hiddify-app/main/test.configs/free_configs"
+
+private data class HiddifyFreeProfile(
+    val title: String,
+    val tags: String,
+    val url: String,
+    val isMix: Boolean
+)
+
+private fun fetchHiddifyFreeProfiles(): List<HiddifyFreeProfile> {
+    val connection = URL(HIDDIFY_FREE_PROFILES_URL).openConnection()
+    connection.connectTimeout = 10000
+    connection.readTimeout = 15000
+    val root = JSONObject(connection.getInputStream().bufferedReader().use { it.readText() })
+    val profiles = root.optJSONArray("profiles") ?: return emptyList()
+    return buildList {
+        for (index in 0 until profiles.length()) {
+            val item = profiles.optJSONObject(index) ?: continue
+            val titleObject = item.optJSONObject("title")
+            val title = titleObject?.optString("fa")?.takeIf { it.isNotBlank() }
+                ?: titleObject?.optString("en")?.takeIf { it.isNotBlank() }
+                ?: "پروفایل رایگان"
+            val tagObject = item.optJSONObject("tags")
+            val englishTags = tagObject?.optJSONArray("en")
+            val persianTags = tagObject?.optJSONArray("fa")
+            val tags = (0 until (persianTags?.length() ?: 0))
+                .mapNotNull { persianTags?.optString(it) }
+                .filter { it.isNotBlank() }
+                .joinToString("، ")
+                .ifBlank {
+                    (0 until (englishTags?.length() ?: 0))
+                        .mapNotNull { englishTags?.optString(it) }
+                        .filter { it.isNotBlank() }
+                        .joinToString("، ")
+                }
+            val rawTags = (0 until (englishTags?.length() ?: 0))
+                .mapNotNull { englishTags?.optString(it) }
+                .joinToString(" ")
+            val link = item.optString("sublink").trim()
+            if (link.startsWith("https://")) {
+                add(HiddifyFreeProfile(title, tags.ifBlank { "رایگان" }, link, rawTags.contains("Mix", ignoreCase = true)))
+            }
+        }
+    }
+}
 
 private data class TrafficSnapshot(val downloadBytesPerSecond: Float = 0f, val uploadBytesPerSecond: Float = 0f)
 
@@ -239,6 +284,9 @@ class FerinetMainActivity : MainActivity() {
         val downSamples = downloadHistory.toList()
         val upSamples = uploadHistory.toList()
         var showServerList by remember { mutableStateOf(true) }
+        var showHiddifyProfiles by remember { mutableStateOf(false) }
+        var hiddifyProfilesLoading by remember { mutableStateOf(false) }
+        val hiddifyProfiles = remember { mutableStateListOf<HiddifyFreeProfile>() }
         val connected = state.isRunning || wireGuardConnected
         LaunchedEffect(servers) {
             servers.forEach { server ->
@@ -437,6 +485,101 @@ class FerinetMainActivity : MainActivity() {
                                 },
                                 dismissButton = {
                                     TextButton(onClick = { showWireGuardNotice = false }) { Text("لغو") }
+                                }
+                            )
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = FerinetPanel)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Text("پروفایل‌های رایگان هیدیفای", color = FerinetText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text("فهرست رسمی و به‌روز پروفایل‌ها؛ پروفایل‌های Mix قابل افزودن به موتور فعلی هستند.", color = FerinetMuted, fontSize = 10.sp)
+                                OutlinedButton(
+                                    onClick = {
+                                        showHiddifyProfiles = true
+                                        if (hiddifyProfiles.isEmpty() && !hiddifyProfilesLoading) {
+                                            hiddifyProfilesLoading = true
+                                            lifecycleScope.launch {
+                                                try {
+                                                    val loaded = withContext(Dispatchers.IO) { fetchHiddifyFreeProfiles() }
+                                                    hiddifyProfiles.clear()
+                                                    hiddifyProfiles.addAll(loaded)
+                                                } catch (error: Exception) {
+                                                    Toast.makeText(
+                                                        this@FerinetMainActivity,
+                                                        "دریافت فهرست هیدیفای ناموفق بود: ${error.message ?: error.javaClass.simpleName}",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                } finally {
+                                                    hiddifyProfilesLoading = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FerinetCyan)
+                                ) {
+                                    Text("نمایش مسیر کانفیگ‌های رایگان")
+                                }
+                            }
+                        }
+
+                        if (showHiddifyProfiles) {
+                            AlertDialog(
+                                onDismissRequest = { showHiddifyProfiles = false },
+                                title = { Text("کانفیگ‌های رایگان هیدیفای") },
+                                text = {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        if (hiddifyProfilesLoading) {
+                                            Text("در حال دریافت فهرست رسمی…", color = FerinetMuted)
+                                        } else if (hiddifyProfiles.isEmpty()) {
+                                            Text("فهرست در دسترس نیست. اتصال اینترنت را بررسی و دوباره تلاش کن.", color = FerinetMuted)
+                                        } else {
+                                            hiddifyProfiles.forEach { profile ->
+                                                Card(
+                                                    colors = CardDefaults.cardColors(containerColor = FerinetPanelAlt),
+                                                    shape = RoundedCornerShape(13.dp)
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.fillMaxWidth().padding(11.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Text(profile.title, color = FerinetText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                                        Text(profile.tags, color = FerinetCyan, fontSize = 10.sp)
+                                                        if (profile.isMix) {
+                                                            Text("سازگار با مسیر واردسازی Xray (پروتکل‌های پشتیبانی‌شده)", color = FerinetGreen, fontSize = 10.sp)
+                                                            Button(
+                                                                onClick = {
+                                                                    showHiddifyProfiles = false
+                                                                    onAction(MainAction.ImportBatchConfig(profile.url))
+                                                                    Toast.makeText(this@FerinetMainActivity, "درخواست افزودن پروفایل ارسال شد؛ نتیجه را در فهرست سرورها بررسی کن.", Toast.LENGTH_LONG).show()
+                                                                },
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                colors = ButtonDefaults.buttonColors(containerColor = FerinetCyan, contentColor = FerinetBackground)
+                                                            ) {
+                                                                Text("افزودن پروفایل")
+                                                            }
+                                                        } else {
+                                                            Text("این پروفایل به هستهٔ Hiddify / sing-box نیاز دارد و فعلاً در FERINET قابل اجرا نیست.", color = FerinetMuted, fontSize = 10.sp)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { showHiddifyProfiles = false }) { Text("بستن") }
                                 }
                             )
                         }
