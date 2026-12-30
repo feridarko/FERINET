@@ -55,8 +55,8 @@ class FerinetHiddifyVpnService : VpnService() {
                         fixAndroidStack = false,
                         memoryLimit = Runtime.getRuntime().maxMemory(),
                         lowMemory = false,
-                        appVersion = BuildConfig.VERSION_NAME,
-                        appMarketingVersion = BuildConfig.VERSION_NAME
+                        appVersion = "1",
+                        appMarketingVersion = "1"
                     ),
                     platform
                 )
