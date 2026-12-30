@@ -379,8 +379,8 @@ class FerinetMainActivity : MainActivity() {
                                         Text("WG", color = FerinetGreen, fontSize = 13.sp, fontWeight = FontWeight.Black)
                                     }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text("WireGuard رایگان", color = FerinetText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                        Text("موتور مستقل AmneziaWG • اتصال خودکار", color = FerinetMuted, fontSize = 10.sp)
+                                        Text("AmneziaWG رایگان · WARP", color = FerinetText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        Text("ساخت کانفیگ خودکار • انتخاب Endpoint آزمایش‌شده", color = FerinetMuted, fontSize = 10.sp)
                                     }
                                     Text(
                                         when (wireGuard.phase) {
@@ -420,15 +420,15 @@ class FerinetMainActivity : MainActivity() {
                                         contentColor = FerinetBackground
                                     )
                                 ) {
-                                    Text(if (wireGuardConnected) "قطع WireGuard" else "اتصال خودکار WireGuard", fontWeight = FontWeight.Black)
+                                    Text(if (wireGuardConnected) "قطع AmneziaWG" else "ساخت و اتصال خودکار", fontWeight = FontWeight.Black)
                                 }
                             }
                         }
                         if (showWireGuardNotice) {
                             AlertDialog(
                                 onDismissRequest = { showWireGuardNotice = false },
-                                title = { Text("سرورهای عمومی WireGuard") },
-                                text = { Text("این سرورها توسط اشخاص ثالث منتشر می‌شوند و FERINET مالک یا ناظر آن‌ها نیست. اپراتور سرور می‌تواند فرادادهٔ اتصال را ببیند؛ برای بانکداری و اطلاعات حساس از سرور ناشناس استفاده نکن. ادامه می‌دهی؟") },
+                                title = { Text("ساخت کانفیگ Cloudflare WARP / AmneziaWG") },
+                                text = { Text("FERINET برای ساخت کانفیگ از سرویس awgconfig.com و ثبت دستگاه در Cloudflare WARP استفاده می‌کند. طبق توضیح سازنده، کلیدها و کانفیگ ذخیره نمی‌شوند؛ اما IP و اطلاعات فنی درخواست ممکن است در گزارش سرور ثبت شود. Endpointهای Lab از سمت سرویس بررسی می‌شوند و سپس خود گوشی هم Handshake و دسترسی اینترنت را آزمایش می‌کند. اتصال در همهٔ اپراتورها تضمین‌شده نیست. ادامه می‌دهی؟") },
                                 confirmButton = {
                                     TextButton(onClick = {
                                         showWireGuardNotice = false
