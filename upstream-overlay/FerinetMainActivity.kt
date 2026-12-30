@@ -93,7 +93,8 @@ private data class HiddifyFreeProfile(
     val title: String,
     val tags: String,
     val url: String,
-    val isMix: Boolean
+    val isMix: Boolean,
+    val consentFa: String
 )
 
 private fun fetchHiddifyFreeProfiles(): List<HiddifyFreeProfile> {
@@ -125,9 +126,10 @@ private fun fetchHiddifyFreeProfiles(): List<HiddifyFreeProfile> {
             val rawTags = (0 until (englishTags?.length() ?: 0))
                 .mapNotNull { englishTags?.optString(it) }
                 .joinToString(" ")
+            val consentFa = item.optJSONObject("consent")?.optString("fa").orEmpty()
             val link = item.optString("sublink").trim()
             if (link.startsWith("https://")) {
-                add(HiddifyFreeProfile(title, tags.ifBlank { "رایگان" }, link, rawTags.contains("Mix", ignoreCase = true)))
+                add(HiddifyFreeProfile(title, tags.ifBlank { "رایگان" }, link, rawTags.contains("Mix", ignoreCase = true), consentFa))
             }
         }
     }
@@ -556,6 +558,9 @@ class FerinetMainActivity : MainActivity() {
                                                     ) {
                                                         Text(profile.title, color = FerinetText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                                         Text(profile.tags, color = FerinetCyan, fontSize = 10.sp)
+                                                        if (profile.consentFa.isNotBlank()) {
+                                                            Text(profile.consentFa, color = FerinetMuted, fontSize = 10.sp)
+                                                        }
                                                         if (profile.isMix) {
                                                             Text("سازگار با مسیر واردسازی Xray (پروتکل‌های پشتیبانی‌شده)", color = FerinetGreen, fontSize = 10.sp)
                                                             Button(
