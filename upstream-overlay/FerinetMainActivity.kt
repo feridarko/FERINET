@@ -196,12 +196,17 @@ class FerinetMainActivity : MainActivity() {
 
     private fun launchHiddifyService(url: String) {
         val intent = FerinetHiddifyVpnService.startIntent(this, url)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            Toast.makeText(this, "درخواست اتصال با موتور Hiddify ارسال شد.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            android.util.Log.e("FERINET", "Cannot start Hiddify VPN service", e)
+            Toast.makeText(this, "شروع سرویس Hiddify ناموفق بود: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
         }
-        Toast.makeText(this, "درخواست اتصال با موتور Hiddify ارسال شد.", Toast.LENGTH_LONG).show()
     }
 
     private fun startWireGuardConnection() {
