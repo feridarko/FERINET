@@ -86,6 +86,41 @@ jobs:
               raise SystemExit("Downloaded Hiddify AAR is not the required sing-ffi (6.1.2+) binding")
           PY
 
+      - name: Install pinned Hiddify gRPC API definitions
+        run: |
+          HIDDIFY_REF="64d871435f941ec1e3347af5b86e1c2f3f83fe27"
+          curl -fL --retry 5 --retry-delay 3 \\
+            "https://github.com/hiddify/hiddify-app/archive/${HIDDIFY_REF}.tar.gz" \\
+            | tar xz --strip-components=1 -C "$(mktemp -d)" 2>/dev/null || true
+          TMP_DIR="$(mktemp -d)"
+          curl -fL --retry 5 --retry-delay 3 \\
+            "https://github.com/hiddify/hiddify-app/archive/${HIDDIFY_REF}.tar.gz" \\
+            | tar xz --strip-components=1 -C "$TMP_DIR"
+          APP="upstream/v2rayNG/V2rayNG/app"
+          mkdir -p "$APP/src/main/protos"
+          cp -R "$TMP_DIR/android/app/src/main/protos/." "$APP/src/main/protos/"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("upstream/v2rayNG/V2rayNG/app/build.gradle.kts")
+          s = p.read_text()
+          plugin = '    id("com.squareup.wire") version "6.4.7"'
+          if plugin not in s:
+              anchor = 'plugins {\\n'
+              if anchor not in s:
+                  raise SystemExit("Could not find Android app plugins block for Wire")
+              s = s.replace(anchor, anchor + plugin + "\\n", 1)
+          wire = '''\\nwire {\\n    kotlin {\\n        android = true\\n    }\\n    protoPath {\\n        srcDir("src/main/protos")\\n    }\\n    sourcePath {\\n        srcDir("src/main/protos")\\n        include("**")\\n    }\\n}\\n'''
+          if 'wire {' not in s:
+              s += wire
+          dependency = '    implementation("com.squareup.wire:wire-grpc-client:6.4.7")'
+          if dependency not in s:
+              anchor = "dependencies {"
+              if anchor not in s:
+                  raise SystemExit("Could not find Android app dependencies block")
+              s = s.replace(anchor, anchor + "\\n" + dependency, 1)
+          p.write_text(s)
+          PY
+
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
