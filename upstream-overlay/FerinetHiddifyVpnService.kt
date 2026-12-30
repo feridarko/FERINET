@@ -11,6 +11,9 @@ import android.util.Log
 import com.squareup.wire.GrpcClient
 import com.hiddify.core.api.v2.profile.AddProfileRequest
 import com.hiddify.core.api.v2.profile.ProfileServiceClient
+import com.hiddify.core.api.v2.hcore.ChangeHiddifySettingsRequest
+import com.hiddify.core.api.v2.hcore.GrpcCoreClient
+import org.json.JSONObject
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import com.hiddify.core.ConnectionOwner
@@ -85,6 +88,11 @@ class FerinetHiddifyVpnService : VpnService() {
                 if (response.profile == null) {
                     error(response.message.ifBlank { "Hiddify could not import this free profile" })
                 }
+                GrpcCoreClient(grpc).ChangeHiddifySettings().executeBlocking(
+                    ChangeHiddifySettingsRequest(
+                        hiddify_settings_json = JSONObject().put("enable-tun", true).toString()
+                    )
+                )
                 coreStart("", "")
                 started = true
             } catch (e: Exception) {
