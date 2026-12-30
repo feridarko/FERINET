@@ -328,6 +328,9 @@ class FerinetMainActivity : MainActivity() {
         var showSubscriptionDialog by remember { mutableStateOf(false) }
         var subscriptionUrl by remember { mutableStateOf("") }
         var subscriptionError by remember { mutableStateOf("") }
+        var showHiddifyProfiles by remember { mutableStateOf(false) }
+        var hiddifyProfilesLoading by remember { mutableStateOf(false) }
+        val hiddifyProfiles = remember { mutableStateListOf<HiddifyFreeProfile>() }
         var showServerList by remember { mutableStateOf(true) }
         var selectedTab by remember { mutableStateOf(0) }
 
@@ -566,6 +569,98 @@ class FerinetMainActivity : MainActivity() {
                                         TextButton(onClick = { showWireGuardNotice = false; startWireGuardConnection() }) { Text("ادامه و اتصال") }
                                     },
                                     dismissButton = { TextButton(onClick = { showWireGuardNotice = false }) { Text("لغو") } }
+                                )
+                            }
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(22.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF102534))
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Text("پروفایل‌های رایگان Hiddify", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text("دریافت فهرست عمومی و انتخاب پروفایل برای اتصال با موتور Hiddify / sing-box.", color = Color(0xFF9CB8C4), fontSize = 10.sp)
+                                    OutlinedButton(
+                                        onClick = {
+                                            showHiddifyProfiles = true
+                                            if (hiddifyProfiles.isEmpty() && !hiddifyProfilesLoading) {
+                                                hiddifyProfilesLoading = true
+                                                lifecycleScope.launch {
+                                                    try {
+                                                        val loaded = withContext(Dispatchers.IO) { fetchHiddifyFreeProfiles() }
+                                                        hiddifyProfiles.clear()
+                                                        hiddifyProfiles.addAll(loaded)
+                                                    } catch (error: Exception) {
+                                                        Toast.makeText(
+                                                            this@FerinetMainActivity,
+                                                            "دریافت فهرست Hiddify ناموفق بود: " + (error.message ?: error.javaClass.simpleName),
+                                                            Toast.LENGTH_LONG
+                                                        ).show()
+                                                    } finally {
+                                                        hiddifyProfilesLoading = false
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF43D9B7))
+                                    ) {
+                                        Text("نمایش پروفایل‌های رایگان")
+                                    }
+                                }
+                            }
+
+                            if (showHiddifyProfiles) {
+                                AlertDialog(
+                                    onDismissRequest = { showHiddifyProfiles = false },
+                                    title = { Text("پروفایل‌های رایگان Hiddify") },
+                                    text = {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            if (hiddifyProfilesLoading) {
+                                                Text("در حال دریافت فهرست…", color = Color(0xFF9CB8C4))
+                                            } else if (hiddifyProfiles.isEmpty()) {
+                                                Text("فهرست در دسترس نیست. اینترنت را بررسی و دوباره تلاش کن.", color = Color(0xFF9CB8C4))
+                                            } else {
+                                                hiddifyProfiles.forEach { profile ->
+                                                    Card(
+                                                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1C28)),
+                                                        shape = RoundedCornerShape(13.dp)
+                                                    ) {
+                                                        Column(
+                                                            modifier = Modifier.fillMaxWidth().padding(11.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                        ) {
+                                                            Text(profile.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                                            Text(profile.tags, color = Color(0xFF43D9B7), fontSize = 10.sp)
+                                                            if (profile.consentFa.isNotBlank()) Text(profile.consentFa, color = Color(0xFF9CB8C4), fontSize = 10.sp)
+                                                            Text(
+                                                                if (profile.isMix) "پروفایل Mix · اجرای مستقیم با موتور Hiddify" else "اجرای پروفایل با موتور Hiddify / sing-box",
+                                                                color = Color(0xFF43D9B7),
+                                                                fontSize = 10.sp
+                                                            )
+                                                            Button(
+                                                                onClick = {
+                                                                    showHiddifyProfiles = false
+                                                                    connectHiddifyProfile(profile.url)
+                                                                },
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF43D9B7), contentColor = Color(0xFF071923))
+                                                            ) {
+                                                                Text("اتصال با Hiddify")
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = { showHiddifyProfiles = false }) { Text("بستن") }
+                                    }
                                 )
                             }
 
