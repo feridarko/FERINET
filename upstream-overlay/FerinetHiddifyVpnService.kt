@@ -78,9 +78,9 @@ class FerinetHiddifyVpnService : VpnService() {
                     .client(http)
                     .baseUrl("http://127.0.0.1:17079")
                     .build()
-                val profiles = ProfileServiceClient(grpc)
+                val profiles = grpc.create(ProfileServiceClient::class)
                 val response = profiles.addProfile().executeBlocking(
-                    AddProfileRequest(url = profileUrl, markAsActive = true)
+                    AddProfileRequest(profileUrl, "", "FERINET Free", true)
                 )
                 if (response.profile == null) {
                     error(response.message.ifBlank { "Hiddify could not import this free profile" })
