@@ -3,7 +3,7 @@ name: Build FERINET Android VPN
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/popvpn-inspired-redesign-clean]
 
 permissions:
   contents: read
