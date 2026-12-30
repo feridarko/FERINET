@@ -89,9 +89,6 @@ jobs:
       - name: Install pinned Hiddify gRPC API definitions
         run: |
           HIDDIFY_REF="64d871435f941ec1e3347af5b86e1c2f3f83fe27"
-          curl -fL --retry 5 --retry-delay 3 \\
-            "https://github.com/hiddify/hiddify-app/archive/${HIDDIFY_REF}.tar.gz" \\
-            | tar xz --strip-components=1 -C "$(mktemp -d)" 2>/dev/null || true
           TMP_DIR="$(mktemp -d)"
           curl -fL --retry 5 --retry-delay 3 \\
             "https://github.com/hiddify/hiddify-app/archive/${HIDDIFY_REF}.tar.gz" \\
