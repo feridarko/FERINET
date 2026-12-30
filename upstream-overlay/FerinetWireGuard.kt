@@ -126,7 +126,10 @@ internal object FerinetWireGuard {
 
         var bestIndex = -1
         var bestLatency = Long.MAX_VALUE
-        for (index in startIndex until candidates.size) {
+        // Rotate through the full pool so a failure on the last candidate
+        // still falls back to candidates already tested earlier.
+        val orderedIndices = candidates.indices.map { (startIndex + it) % candidates.size }
+        for (index in orderedIndices) {
             val candidate = candidates[index]
             mutable.value = UiState(
                 Phase.CONNECTING,
@@ -371,14 +374,35 @@ internal object FerinetWireGuard {
     private fun keyOk(s: String) = runCatching { Base64.decode(s, Base64.DEFAULT).size == 32 }.getOrDefault(false)
 
     private fun probe(): Long {
-        val start = System.currentTimeMillis()
-        val c = URL(PROBE).openConnection() as HttpURLConnection
-        c.connectTimeout = 3500
-        c.readTimeout = 3500
-        c.instanceFollowRedirects = false
-        c.setRequestProperty("Cache-Control", "no-cache")
-        return try { if (c.responseCode == 204) System.currentTimeMillis() - start else -1 }
-        catch (_: Exception) { -1 }
-        finally { c.disconnect() }
+        // A single probe provider can be blocked or temporarily unavailable.
+        // Accept a route only when at least one independent HTTPS probe returns 204.
+        val probes = listOf(
+            PROBE,
+            "https://www.google.com/generate_204",
+            "https://connectivitycheck.gstatic.com/generate_204"
+        )
+        var bestLatency = Long.MAX_VALUE
+        for (endpoint in probes) {
+            val c = try {
+                URL(endpoint).openConnection() as HttpURLConnection
+            } catch (_: Exception) {
+                continue
+            }
+            val start = System.currentTimeMillis()
+            try {
+                c.connectTimeout = 3500
+                c.readTimeout = 3500
+                c.instanceFollowRedirects = false
+                c.setRequestProperty("Cache-Control", "no-cache")
+                if (c.responseCode == 204) {
+                    bestLatency = minOf(bestLatency, System.currentTimeMillis() - start)
+                }
+            } catch (_: Exception) {
+                // Try another independent HTTPS connectivity endpoint.
+            } finally {
+                c.disconnect()
+            }
+        }
+        return if (bestLatency == Long.MAX_VALUE) -1L else bestLatency
     }
 }

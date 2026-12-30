@@ -40,8 +40,10 @@ existing Xray engine. The FERINET dashboard has a separate quick-connect action.
 community-maintained public configuration lists, parses WireGuard URI
 entries, tries candidates one at a time, and accepts a candidate only after
 both a real WireGuard handshake and an HTTPS connectivity probe (HTTP 204).
-It monitors the active tunnel and tries the next candidate automatically if
-the connection stops responding.
+It monitors the active tunnel and rotates through the entire candidate pool automatically if
+the connection stops responding, including wrapping from the last candidate back to the first.
+Connectivity verification uses multiple independent HTTPS 204 endpoints so one blocked probe
+provider does not by itself mark a working tunnel as failed.
 
 Only one Android VPN interface can be active at a time. Starting AmneziaWG
 therefore stops the active Xray service first; choosing Xray from the main
