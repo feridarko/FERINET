@@ -2,6 +2,12 @@ name: Build FERINET Android VPN
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/wireguard-failover-recovery
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -76,7 +82,7 @@ jobs:
           text = manifest.read_text()
           import re
           text, removed = re.subn(
-              r'            <intent-filter>\s*<action android:name="android.intent.action.MAIN" />\s*<category android:name="android.intent.category.LAUNCHER" />\s*</intent-filter>',
+              r'            <intent-filter>\\s*<action android:name="android.intent.action.MAIN" />\\s*<category android:name="android.intent.category.LAUNCHER" />\\s*</intent-filter>',
               '',
               text,
               count=1
@@ -165,7 +171,7 @@ jobs:
                   raise SystemExit("NotificationManager insertion point not found")
               s = s.replace(marker, marker + addition, 1)
           old = "        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return"
-          new = "        if (externalTrafficMonitorEnabled) return\n" + old
+          new = "        if (externalTrafficMonitorEnabled) return\\n" + old
           if old in s:
               s = s.replace(old, new, 1)
           elif new not in s:
@@ -182,7 +188,7 @@ jobs:
           if dependency not in s:
               if marker not in s:
                   raise SystemExit("Gradle dependencies block not found")
-              s = s.replace(marker, marker + "\n" + dependency, 1)
+              s = s.replace(marker, marker + "\\n" + dependency, 1)
           p.write_text(s)
           PY
 
