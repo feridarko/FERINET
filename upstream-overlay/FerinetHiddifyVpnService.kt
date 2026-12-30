@@ -8,6 +8,11 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import com.squareup.wire.GrpcClient
+import com.hiddify.core.api.v2.profile.AddProfileRequest
+import com.hiddify.core.api.v2.profile.ProfileServiceClient
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import com.hiddify.core.ConnectionOwner
 import com.hiddify.core.PlatformInterface
 import com.hiddify.core.SetupOptions
@@ -31,8 +36,14 @@ class FerinetHiddifyVpnService : VpnService() {
     @Volatile private var started = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val config = intent?.getStringExtra(EXTRA_CONFIG)
-        if (config.isNullOrBlank()) {
+        if (intent?.action == ACTION_STOP) {
+            stopCore()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        val profileUrl = intent?.getStringExtra(EXTRA_PROFILE_URL)
+        if (profileUrl.isNullOrBlank() || !profileUrl.startsWith("https://")) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -60,7 +71,21 @@ class FerinetHiddifyVpnService : VpnService() {
                     ),
                     platform
                 )
-                coreStart("", config)
+                val http = OkHttpClient.Builder()
+                    .protocols(listOf(Protocol.H2_PRIOR_KNOWLEDGE))
+                    .build()
+                val grpc = GrpcClient.Builder()
+                    .client(http)
+                    .baseUrl("http://127.0.0.1:17079")
+                    .build()
+                val profiles = ProfileServiceClient(grpc)
+                val response = profiles.addProfile().executeBlocking(
+                    AddProfileRequest(url = profileUrl, markAsActive = true)
+                )
+                if (response.profile == null) {
+                    error(response.message.ifBlank { "Hiddify could not import this free profile" })
+                }
+                coreStart("", "")
                 started = true
             } catch (e: Exception) {
                 Log.e(TAG, "Hiddify core start failed", e)
@@ -172,12 +197,16 @@ class FerinetHiddifyVpnService : VpnService() {
     }
 
     companion object {
-        const val EXTRA_CONFIG = "ferinet.hiddify.config"
+        const val EXTRA_PROFILE_URL = "ferinet.hiddify.profile_url"
+        const val ACTION_STOP = "ferinet.hiddify.STOP"
         private const val TAG = "FerinetHiddify"
         private const val CHANNEL = "ferinet_hiddify_vpn"
         private const val NOTIFICATION_ID = 7431
 
-        fun startIntent(service: android.content.Context, configJson: String): Intent =
-            Intent(service, FerinetHiddifyVpnService::class.java).putExtra(EXTRA_CONFIG, configJson)
+        fun startIntent(service: android.content.Context, profileUrl: String): Intent =
+            Intent(service, FerinetHiddifyVpnService::class.java).putExtra(EXTRA_PROFILE_URL, profileUrl)
+
+        fun stopIntent(service: android.content.Context): Intent =
+            Intent(service, FerinetHiddifyVpnService::class.java).setAction(ACTION_STOP)
     }
 }
