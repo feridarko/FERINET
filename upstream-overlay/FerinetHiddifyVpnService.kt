@@ -5,6 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.VpnService
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.system.OsConstants
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
@@ -17,6 +22,12 @@ import org.json.JSONObject
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import com.hiddify.core.ConnectionOwner
+import com.hiddify.core.InterfaceUpdateListenerRef
+import com.hiddify.core.InterfaceTypeCellular
+import com.hiddify.core.InterfaceTypeEthernet
+import com.hiddify.core.InterfaceTypeOther
+import com.hiddify.core.InterfaceTypeWIFI
+import com.hiddify.core.NetworkInterface as CoreNetworkInterface
 import com.hiddify.core.PlatformInterface
 import com.hiddify.core.SetupOptions
 import com.hiddify.core.TunOptions
@@ -29,6 +40,10 @@ import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import java.io.File
+import java.net.Inet6Address
+import java.net.NetworkInterface as JavaNetworkInterface
+import java.security.KeyStore
+import java.util.Collections
 
 /**
  * FERINET's native Android host for the Hiddify sing-ffi engine.
@@ -37,6 +52,8 @@ import java.io.File
 class FerinetHiddifyVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     @Volatile private var started = false
+    @Volatile private var defaultListener: InterfaceUpdateListenerRef? = null
+    @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -111,10 +128,12 @@ class FerinetHiddifyVpnService : VpnService() {
                 "autoDetectInterfaceControl" -> { protect((a[0] as Number).toInt()); null }
                 "openTun" -> openTun(a[0] as TunOptions)
                 "findConnectionOwner" -> ConnectionOwner(-1, "", "", emptyList(), emptyList())
-                "startDefaultInterfaceMonitor", "closeDefaultInterfaceMonitor",
+                "startDefaultInterfaceMonitor" -> { startNetworkMonitor(a[0] as InterfaceUpdateListenerRef); null }
+                "closeDefaultInterfaceMonitor" -> { closeNetworkMonitor(a[0] as InterfaceUpdateListenerRef); null }
+                "getInterfaces" -> readInterfaces()
+                "systemCertificates" -> readSystemCertificates()
                 "startNeighborMonitor", "closeNeighborMonitor", "registerMyInterface",
                 "clearDNSCache", "sendNotification", "cancelNotification" -> null
-                "getInterfaces", "systemCertificates" -> emptyList<Any>()
                 "underNetworkExtension", "underAppStore", "includeAllNetworks",
                 "usePlatformShell", "usePlatformBridge", "usePlatformAutoRedirect" -> false
                 "readWIFIState" -> WIFIState("", "")
@@ -134,6 +153,136 @@ class FerinetHiddifyVpnService : VpnService() {
             arrayOf(PlatformInterface::class.java),
             handler
         ) as PlatformInterface
+    }
+
+    private fun startNetworkMonitor(listener: InterfaceUpdateListenerRef) {
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        defaultListener?.let { runCatching { it.close() } }
+        defaultListener = listener
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                updateDefaultInterface(listener, network)
+            }
+            override fun onLost(network: Network) {
+                val active = manager.activeNetwork
+                if (active != null) updateDefaultInterface(listener, active)
+                else listener.updateDefaultInterface("", -1, false, false)
+            }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    updateDefaultInterface(listener, network)
+                }
+            }
+        }
+        networkCallback = callback
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                manager.registerDefaultNetworkCallback(callback)
+            } else {
+                manager.registerNetworkCallback(
+                    NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
+                    callback
+                )
+            }
+        }.onFailure { Log.w(TAG, "Cannot register default network monitor", it) }
+        val active = manager.activeNetwork
+            ?: manager.allNetworks.firstOrNull { network ->
+                val caps = manager.getNetworkCapabilities(network)
+                caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN).not()
+            }
+        if (active != null) updateDefaultInterface(listener, active)
+    }
+
+    private fun closeNetworkMonitor(listener: InterfaceUpdateListenerRef) {
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        networkCallback?.let { callback ->
+            runCatching { manager.unregisterNetworkCallback(callback) }
+        }
+        networkCallback = null
+        if (defaultListener === listener) defaultListener = null
+        runCatching { listener.close() }
+    }
+
+    private fun updateDefaultInterface(listener: InterfaceUpdateListenerRef, network: Network) {
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = manager.getNetworkCapabilities(network)
+        if (caps == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+            listener.updateDefaultInterface("", -1, false, false)
+            return
+        }
+        val name = manager.getLinkProperties(network)?.interfaceName.orEmpty()
+        val index = runCatching { JavaNetworkInterface.getByName(name)?.index ?: -1 }.getOrDefault(-1)
+        listener.updateDefaultInterface(
+            name,
+            index,
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+            false
+        )
+    }
+
+    private fun readInterfaces(): List<CoreNetworkInterface> {
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val javaInterfaces = runCatching {
+            Collections.list(JavaNetworkInterface.getNetworkInterfaces())
+        }.getOrDefault(emptyList())
+        return manager.allNetworks.mapNotNull { network ->
+            val links = manager.getLinkProperties(network) ?: return@mapNotNull null
+            val caps = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
+            val name = links.interfaceName ?: return@mapNotNull null
+            val networkInterface = javaInterfaces.firstOrNull { it.name == name } ?: return@mapNotNull null
+            val type = when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> InterfaceTypeOther
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> InterfaceTypeWIFI
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> InterfaceTypeCellular
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> InterfaceTypeEthernet
+                else -> InterfaceTypeOther
+            }
+            var flags = 0
+            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                flags = OsConstants.IFF_UP or OsConstants.IFF_RUNNING
+            }
+            if (networkInterface.isLoopback) flags = flags or OsConstants.IFF_LOOPBACK
+            if (networkInterface.isPointToPoint) flags = flags or OsConstants.IFF_POINTOPOINT
+            if (networkInterface.supportsMulticast()) flags = flags or OsConstants.IFF_MULTICAST
+            val addresses = networkInterface.interfaceAddresses.mapNotNull { item ->
+                item.address?.let { address ->
+                    val host = if (address is Inet6Address) address.hostAddress else address.hostAddress
+                    "$host/${item.networkPrefixLength}"
+                }
+            }
+            val gateways = links.routes.mapNotNull { it.gateway?.hostAddress }.distinct()
+            CoreNetworkInterface(
+                networkInterface.index,
+                runCatching { networkInterface.mtu }.getOrDefault(0),
+                name,
+                addresses,
+                flags,
+                type,
+                links.dnsServers.mapNotNull { it.hostAddress },
+                emptyList(),
+                gateways,
+                !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            )
+        }
+    }
+
+    private fun readSystemCertificates(): List<String> {
+        val certificates = mutableListOf<String>()
+        return try {
+            val store = KeyStore.getInstance("AndroidCAStore")
+            store.load(null, null)
+            val aliases = store.aliases()
+            while (aliases.hasMoreElements()) {
+                val cert = store.getCertificate(aliases.nextElement()) ?: continue
+                val encoded = android.util.Base64.encodeToString(cert.encoded, android.util.Base64.NO_WRAP)
+                certificates.add("-----BEGIN CERTIFICATE-----\\n$encoded\\n-----END CERTIFICATE-----")
+            }
+            certificates
+        } catch (e: Exception) {
+            Log.w(TAG, "Cannot read Android system certificates", e)
+            certificates
+        }
     }
 
     private fun openTun(options: TunOptions): Int {
