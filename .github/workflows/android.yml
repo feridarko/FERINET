@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/wireguard-failover-recovery
+      - feature/popvpn-inspired-redesign
   pull_request:
     branches:
       - main
