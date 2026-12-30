@@ -85,7 +85,7 @@ class FerinetHiddifyVpnService : VpnService() {
                         basePath = root.absolutePath,
                         workingDir = work.absolutePath,
                         tempDir = temp.absolutePath,
-                        listen = "127.0.0.1:17079",
+                        listen = "127.0.0.1:17078",
                         secret = "",
                         debug = false,
                         mode = 4,
