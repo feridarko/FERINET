@@ -1,9 +1,6 @@
 name: Build FERINET Android VPN
 
 on:
-  push:
-    paths:
-      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
