@@ -24,6 +24,7 @@ import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
+import org.json.JSONObject
 
 internal object FerinetWireGuard {
     enum class Phase { IDLE, FETCHING, CONNECTING, CONNECTED, FAILED }
@@ -52,10 +53,7 @@ internal object FerinetWireGuard {
         override fun isMetered() = false
     }
 
-    private val SOURCES = listOf(
-        "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/wireguard.txt",
-        "https://raw.githubusercontent.com/Argh73/VpnConfigCollector/main/Splitted-By-Protocol/WireGuard.txt"
-    )
+    private const val WARP_GENERATOR_API = "https://awgconfig.com/api/warp"
     private const val PROBE = "https://cp.cloudflare.com/generate_204"
 
     suspend fun toggle(context: Context) = mutex.withLock {
@@ -70,22 +68,11 @@ internal object FerinetWireGuard {
     private suspend fun connectInternal(context: Context) {
         mutable.value = UiState(Phase.FETCHING, "دریافت سرورهای عمومی…")
         try {
-            val pools = MutableList<List<Candidate>?>(SOURCES.size) { null }
-            SOURCES.forEachIndexed { index, source ->
-                try {
-                    pools[index] = parse(withContext(Dispatchers.IO) { download(source) })
-                } catch (_: Exception) {
-                    // One public source may be unavailable; continue with the others.
-                }
+            mutable.value = UiState(Phase.FETCHING, "ساخت کانفیگ AmneziaWG و دریافت Endpointهای بررسی‌شده…")
+            val candidates = withContext(Dispatchers.IO) { generateWarpCandidates() }
+            check(candidates.isNotEmpty()) {
+                "مولد کانفیگ یا فهرست Endpointهای تأییدشده فعلاً در دسترس نیست؛ هیچ سرور آزمایش‌نشده‌ای انتخاب نشد."
             }
-            val primary = pools.getOrNull(0).orEmpty()
-            val backup = pools.getOrNull(1).orEmpty()
-            val candidates = when {
-                primary.isEmpty() -> backup.take(30)
-                backup.isEmpty() -> primary.take(30)
-                else -> (primary.take(20) + backup.take(10)).distinctBy { it.config }.take(30)
-            }
-            check(candidates.isNotEmpty()) { "از هیچ‌کدام از منابع عمومی کانفیگ WireGuard معتبر دریافت نشد." }
             candidatePool = candidates
             activeCandidateIndex = -1
 
@@ -266,6 +253,53 @@ internal object FerinetWireGuard {
         }
     }
 
+    /**
+     * Requests a fresh Cloudflare WARP registration and an AWG 2.0 profile.
+     * Endpoint Lab candidates are pre-checked by the generator operator; every profile
+     * is still verified again from this handset by the local handshake + HTTPS probe below.
+     * The generator returns the .conf body base64-encoded. Configs/keys stay in memory only.
+     */
+    private fun generateWarpCandidates(): List<Candidate> {
+        val connection = URL(WARP_GENERATOR_API).openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 60000
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("User-Agent", "FERINET-Android")
+        val request = """{"mode":"awg2","count":3,"endpointMode":"lab","warpPort":2408,"ipv6":"1"}"""
+        return try {
+            connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(request) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            check(status in 200..299) {
+                val detail = runCatching { JSONObject(body).optString("message") }.getOrNull()
+                detail?.takeIf { it.isNotBlank() } ?: "سرویس ساخت کانفیگ پاسخ HTTP $status داد."
+            }
+            val json = JSONObject(body)
+            check(json.optBoolean("success")) {
+                json.optString("message").ifBlank { "ساخت کانفیگ WARP ناموفق بود." }
+            }
+            val configs = json.optJSONArray("configs")
+                ?: error("پاسخ مولد، فهرست کانفیگ‌ها را ندارد.")
+            buildList {
+                for (index in 0 until configs.length()) {
+                    val item = configs.optJSONObject(index) ?: continue
+                    val encoded = item.optString("content")
+                    if (encoded.isBlank()) continue
+                    val configText = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
+                    if (!configText.contains("[Interface]") || !configText.contains("[Peer]")) continue
+                    val endpoint = Regex("(?im)^Endpoint\\s*=\\s*(.+)$")
+                        .find(configText)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    add(Candidate("WARP ${index + 1} · ${endpoint.ifBlank { "Endpoint" }}", configText))
+                }
+            }.distinctBy { it.config }.take(3)
+        } finally {
+            connection.disconnect()
+        }
+    }
     private fun download(source: String): String {
         val c = URL(source).openConnection() as HttpURLConnection
         c.connectTimeout = 10000
