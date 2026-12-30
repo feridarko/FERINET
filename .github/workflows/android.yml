@@ -99,7 +99,17 @@ jobs:
             echo "AAR=$AAR"
             echo "=== HiddifyCoreKt ==="
             javap -classpath /tmp/hcore.jar -public com.hiddify.core.HiddifyCoreKt
-            echo "=== Public sing-ffi class list ==="
+            echo "=== PlatformInterface ==="
+            javap -classpath /tmp/hcore.jar -public com.hiddify.core.PlatformInterface
+            echo "=== TunOptions ==="
+            javap -classpath /tmp/hcore.jar -public com.hiddify.core.TunOptions
+            echo "=== RoutePrefix ==="
+            javap -classpath /tmp/hcore.jar -public com.hiddify.core.RoutePrefix
+            echo "=== SetupOptions ==="
+            javap -classpath /tmp/hcore.jar -public com.hiddify.core.SetupOptions
+            echo "=== NetworkInterface ==="
+            javap -classpath /tmp/hcore.jar -public com.hiddify.core.NetworkInterface
+            echo "=== Other public classes ==="
             jar tf /tmp/hcore.jar | grep '^com/hiddify/core/.*class' | head -200
           } | tee hiddify-core-api/public-api.txt
       - name: Upload Hiddify API inspection
