@@ -88,6 +88,216 @@ jobs:
               raise SystemExit("Downloaded Hiddify AAR is not the required sing-ffi (6.1.2+) binding")
           PY
 
+      - name: Inspect Hiddify sing-ffi API for native service integration
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from io import BytesIO
+          libs = Path("upstream/v2rayNG/V2rayNG/app/libs")
+          target = Path("hiddify-core-api")
+          target.mkdir(exist_ok=True)
+          aar = next((p for p in libs.glob("*.aar") if "hiddify" in p.name.lower()), None)
+          if aar is None:
+              for p in libs.glob("*.aar"):
+                  with ZipFile(p) as z:
+                      jar = z.read("classes.jar")
+                  with ZipFile(BytesIO(jar)) as j:
+                      if "com/hiddify/core/HiddifyCoreKt.class" in j.namelist():
+                          aar = p
+                          break
+          if aar is None:
+              raise SystemExit("Hiddify sing-ffi AAR not found")
+          with ZipFile(aar) as z:
+              (target / "classes.jar").write_bytes(z.read("classes.jar"))
+          PY
+          JAR="hiddify-core-api/classes.jar"
+          jar tf "$JAR" | grep '^com/hiddify/core/.*class        run: |
+          HIDDIFY_REF="64d871435f941ec1e3347af5b86e1c2f3f83fe27"
+          TMP_DIR="$(mktemp -d)"
+          curl -fL --retry 5 --retry-delay 3 \
+            "https://github.com/hiddify/hiddify-app/archive/${HIDDIFY_REF}.tar.gz" \
+            | tar xz --strip-components=1 -C "$TMP_DIR"
+          APP="upstream/v2rayNG/V2rayNG/app"
+          mkdir -p "$APP/src/main/protos"
+          cp -R "$TMP_DIR/android/app/src/main/protos/." "$APP/src/main/protos/"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("upstream/v2rayNG/V2rayNG/app/build.gradle.kts")
+          s = p.read_text()
+          plugin = '    id("com.squareup.wire") version "6.4.7"'
+          if plugin not in s:
+              anchor = 'plugins {\n'
+              if anchor not in s:
+                  raise SystemExit("Could not find Android app plugins block for Wire")
+              s = s.replace(anchor, anchor + plugin + "\n", 1)
+          wire = '''\nwire {\n    kotlin {\n        android = true\n    }\n    protoPath {\n        srcDir("src/main/protos")\n    }\n    sourcePath {\n        srcDir("src/main/protos")\n        include("**")\n    }\n}\n'''
+          if 'wire {' not in s:
+              s += wire
+          dependency = '    implementation("com.squareup.wire:wire-grpc-client:6.4.7")'
+          if dependency not in s:
+              anchor = "dependencies {"
+              if anchor not in s:
+                  raise SystemExit("Could not find Android app dependencies block")
+              s = s.replace(anchor, anchor + "\n" + dependency, 1)
+          p.write_text(s)
+          PY
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install FERINET launcher UI
+        run: |
+          APP="upstream/v2rayNG/V2rayNG/app/src/main"
+          mkdir -p "$APP/java/com/v2ray/ang/ui/mobile/main"
+          cp upstream-overlay/FerinetMainActivity.kt "$APP/java/com/v2ray/ang/ui/mobile/main/FerinetMainActivity.kt"
+          cp upstream-overlay/FerinetWireGuard.kt "$APP/java/com/v2ray/ang/ui/mobile/main/FerinetWireGuard.kt"
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("upstream/v2rayNG/V2rayNG/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          import re
+          text, removed = re.subn(
+              r'            <intent-filter>\s*<action android:name="android.intent.action.MAIN" />\s*<category android:name="android.intent.category.LAUNCHER" />\s*</intent-filter>',
+              '',
+              text,
+              count=1
+          )
+          if removed != 1:
+              raise SystemExit("Expected exactly one existing v2rayNG launcher filter")
+          anchor = "        <activity" + chr(10) + '            android:name=".ui.mobile.main.MainActivity"'
+          if text.count(anchor) != 1:
+              raise SystemExit("Could not locate upstream MainActivity declaration")
+          custom = '''        <activity
+              android:name=".ui.mobile.main.FerinetMainActivity"
+              android:exported="true"
+              android:launchMode="singleTask">
+              <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+              </intent-filter>
+          </activity>
+          '''
+          text = text.replace(anchor, custom + anchor, 1)
+          manifest.write_text(text)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          res = Path("upstream/v2rayNG/V2rayNG/app/src/main/res")
+          for strings in res.glob("values*/strings.xml"):
+              text = strings.read_text()
+              text, count = re.subn(
+                  r'(<string name="app_name"[^>]*>).*?(</string>)',
+                  lambda m: m.group(1) + 'F E R I N E T' + m.group(2),
+                  text,
+                  count=1
+              )
+              if count:
+                  strings.write_text(text)
+          PY
+          mkdir -p "$APP/res/drawable"
+          cat > "$APP/res/drawable/ferinet_launcher_foreground.xml" <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#030A18" android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#082B63" android:pathData="M54,8A46,46 0,1 0,54 100A46,46 0,1 0,54 8"/>
+              <path android:fillColor="#06152B" android:pathData="M54,20L83,31L80,62Q76,82 54,92Q32,82 28,62L25,31Z" android:strokeColor="#DDF7FF" android:strokeWidth="2"/>
+              <path android:fillColor="#EAFBFF" android:pathData="M38,37h34v8H47v7h20v8H47v13h-9z"/>
+              <path android:fillColor="#00E5F0" android:pathData="M17,72Q32,86 50,83Q69,80 87,52L92,57Q75,89 51,92Q30,95 14,78Z"/>
+              <path android:fillColor="#00E5F0" android:pathData="M82,48L97,43L91,59Z"/>
+          </vector>
+          XML
+          cat > "$APP/res/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/black"/>
+              <foreground android:drawable="@drawable/ferinet_launcher_foreground"/>
+          </adaptive-icon>
+          XML
+          cat > "$APP/res/mipmap-anydpi-v26/ic_launcher_round.xml" <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/black"/>
+              <foreground android:drawable="@drawable/ferinet_launcher_foreground"/>
+          </adaptive-icon>
+          XML
+
+      - name: Share Xray traffic sampling with FERINET UI
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("upstream/v2rayNG/V2rayNG/app/src/main/java/com/v2ray/ang/handler/NotificationManager.kt")
+          s = p.read_text()
+          marker = "    private var lastQueryTime = 0L"
+          addition = """
+              @Volatile private var externalTrafficMonitorEnabled = false
+
+              /** FERINET owns reset-on-query Xray counters while its dashboard is visible. */
+              fun setExternalTrafficMonitorEnabled(enabled: Boolean) {
+                  externalTrafficMonitorEnabled = enabled
+                  if (enabled) {
+                      stopSpeedNotification()
+                  } else if (CoreServiceManager.isRunning()) {
+                      startSpeedNotification()
+                  }
+              }
+
+          """
+          if "setExternalTrafficMonitorEnabled" not in s:
+              if marker not in s:
+                  raise SystemExit("NotificationManager insertion point not found")
+              s = s.replace(marker, marker + addition, 1)
+          old = "        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return"
+          new = "        if (externalTrafficMonitorEnabled) return\n" + old
+          if old in s:
+              s = s.replace(old, new, 1)
+          elif new not in s:
+              raise SystemExit("Notification speed guard not found")
+          p.write_text(s)
+          PY
+
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("upstream/v2rayNG/V2rayNG/app/build.gradle.kts")
+          s = p.read_text()
+          marker = "dependencies {"
+          dependency = '    implementation("com.zaneschepke:amneziawg-android:2.3.7")'
+          if dependency not in s:
+              if marker not in s:
+                  raise SystemExit("Gradle dependencies block not found")
+              s = s.replace(marker, marker + "\n" + dependency, 1)
+          p.write_text(s)
+          PY
+
+      - name: Build FERINET APK
+        working-directory: upstream/v2rayNG/V2rayNG
+        run: |
+          chmod +x gradlew
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          ./gradlew assemblePlaystoreDebug -PNDK_VERSION="${NDK_VERSION}"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FERINET-Android-debug
+          path: upstream/v2rayNG/V2rayNG/app/build/outputs/apk/playstore/debug/*.apk
+          if-no-files-found: error
+ | sed 's#/#.#g;s#\.class$##' | sort -u > hiddify-core-api/classes.txt
+          : > hiddify-core-api/public-api.txt
+          while IFS= read -r cls; do
+            javap -classpath "$JAR" -public "$cls" >> hiddify-core-api/public-api.txt 2>/dev/null || true
+          done < hiddify-core-api/classes.txt
+          javap -classpath "$JAR" -public com.hiddify.core.HiddifyCoreKt >> hiddify-core-api/public-api.txt
+          sed -n '1,260p' hiddify-core-api/public-api.txt
+      - name: Upload Hiddify API inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hiddify-sing-ffi-API
+          path: hiddify-core-api/
+          if-no-files-found: error
+
       - name: Install pinned Hiddify gRPC API definitions
         run: |
           HIDDIFY_REF="64d871435f941ec1e3347af5b86e1c2f3f83fe27"
