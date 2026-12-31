@@ -68,21 +68,7 @@ int getIndexOfBranch(bool isMobileBreakpoint, bool showProfilesAction, String na
     ? ['home', if (showProfilesAction) 'profiles', 'settings'].indexOf(name)
     : ['home', if (showProfilesAction) 'profiles', 'connections', 'settings', 'logs', 'about'].indexOf(name);""",
     1,
-)
-replace(
-    "lib/core/router/go_router/routing_config_notifier.dart",
-    """    final hasAnyProfile = ref.watch(hasAnyProfileProvider);
-    // the first routes wait until it is known which they are. Later ones do not: the loading page would
-    // take the place of the shell and close every dialog
-    if (!_routesMade && !hasAnyProfile.hasValue && !hasAnyProfile.hasError) return loadingConfig;
-    showProfilesAction = hasAnyProfile.value ?? false;""",
-    """    final hasAnyProfile = ref.watch(hasAnyProfileProvider);
-    // The first routes wait until it is known whether profiles exist. Later ones do not:
-    // the loading page would take the place of the shell and close every dialog.
-    if (!_routesMade && !hasAnyProfile.hasValue && !hasAnyProfile.hasError) return loadingConfig;
-    showProfilesAction = hasAnyProfile.value ?? false;""",
-    1,
-)
+)    
 replace(
     "lib/core/router/adaptive_layout/my_adaptive_layout.dart",
     "selectedIndex: navigationShell.currentIndex <= 1 ? navigationShell.currentIndex : 0,",
