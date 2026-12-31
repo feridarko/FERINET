@@ -114,8 +114,9 @@ jobs:
           cp build/app/outputs/bundle/release/app-release.aab out/FERINET-release.aab
           test -s out/FERINET-release.aab
 
-      - name: Record upstream provenance
+            - name: Record upstream provenance
         run: |
+          mkdir -p out
           {
             echo "Hiddify Next ref: ${{ inputs.upstream_ref }}"
             echo "Hiddify Next commit: $(git rev-parse HEAD)"
