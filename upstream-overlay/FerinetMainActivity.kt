@@ -79,12 +79,12 @@ import org.json.JSONObject
 
 private val FerinetBackground = Color(0xFF030A12)
 private val FerinetPanel = Color(0xFF071827)
-private val FerinetPanelAlt = Color(0xFF0B2434)
-private val FerinetBlue = Color(0xFF168BFF)
-private val FerinetCyan = Color(0xFF00E5F0)
+private val FerinetPanelAlt = Color(0xFF1B1029)
+private val FerinetBlue = Color(0xFF9B6BFF)
+private val FerinetCyan = Color(0xFFB56CFF)
 private val FerinetMuted = Color(0xFF86A9BC)
 private val FerinetText = Color(0xFFEAFBFF)
-private val FerinetGreen = Color(0xFF48F0B4)
+private val FerinetGreen = Color(0xFFB88CFF)
 private val FerinetRed = Color(0xFFFF647C)
 private const val CENTRAL_SUBSCRIPTION_ENDPOINT = "https://ferinet-subscription.njferi2.workers.dev/"
 private const val HIDDIFY_FREE_PROFILES_URL = "https://raw.githubusercontent.com/hiddify/hiddify-app/main/test.configs/free_configs"
@@ -321,6 +321,11 @@ class FerinetMainActivity : MainActivity() {
         val traffic = trafficSnapshot.value
         val wireGuard by FerinetWireGuard.state.collectAsState()
         var showWireGuardNotice by remember { mutableStateOf(false) }
+        var showWelcome by remember {
+            mutableStateOf(!getPreferences(MODE_PRIVATE).getBoolean("nexora_welcome_seen", false))
+        }
+        var showAddConfig by remember { mutableStateOf(false) }
+        var configLink by remember { mutableStateOf("") }
         val wireGuardConnected = wireGuard.phase == FerinetWireGuard.Phase.CONNECTED
         val downSamples = downloadHistory.toList()
         val upSamples = uploadHistory.toList()
@@ -356,7 +361,7 @@ class FerinetMainActivity : MainActivity() {
                         ) {
                             Box(
                                 modifier = Modifier.size(68.dp)
-                                    .background(Brush.verticalGradient(listOf(Color(0xFF123D59), Color(0xFF071827))), RoundedCornerShape(22.dp))
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF32165A), Color(0xFF071827))), RoundedCornerShape(22.dp))
                                     .border(1.5.dp, FerinetCyan.copy(alpha = .75f), RoundedCornerShape(22.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -374,10 +379,10 @@ class FerinetMainActivity : MainActivity() {
                                 }
                                 Text("F", color = FerinetText, fontSize = 29.sp, fontWeight = FontWeight.Black)
                             }
-                            Text("FERINET", color = FerinetText, fontSize = 27.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                            Text("NEXORA", color = FerinetText, fontSize = 27.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                             Text("SECURE • FAST • PRIVATE", color = FerinetMuted, fontSize = 10.sp, letterSpacing = 2.sp)
                             Box(
-                                modifier = Modifier.background(if (connected) Color(0xFF103A32) else Color(0xFF182A39), RoundedCornerShape(30.dp))
+                                modifier = Modifier.background(if (connected) Color(0xFF321A4B) else Color(0xFF182A39), RoundedCornerShape(30.dp))
                                     .border(1.dp, if (connected) FerinetGreen.copy(alpha = .5f) else FerinetMuted.copy(alpha = .25f), RoundedCornerShape(30.dp))
                                     .padding(horizontal = 13.dp, vertical = 7.dp)
                             ) {
@@ -395,7 +400,7 @@ class FerinetMainActivity : MainActivity() {
                         ) {
                             Box(
                                 modifier = Modifier.fillMaxWidth()
-                                    .background(Brush.verticalGradient(listOf(Color(0xFF0D2B42), Color(0xFF071725), Color(0xFF06121E))))
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF21123D), Color(0xFF100B20), Color(0xFF0A0712))))
                                     .padding(horizontal = 19.dp, vertical = 20.dp)
                             ) {
                                 WorldMapBackdrop(
@@ -464,7 +469,7 @@ class FerinetMainActivity : MainActivity() {
                         ) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Box(Modifier.size(42.dp).background(Color(0xFF103A32), CircleShape), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(42.dp).background(Color(0xFF321A4B), CircleShape), contentAlignment = Alignment.Center) {
                                         Text("WG", color = FerinetGreen, fontSize = 13.sp, fontWeight = FontWeight.Black)
                                     }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -528,48 +533,6 @@ class FerinetMainActivity : MainActivity() {
                                     TextButton(onClick = { showWireGuardNotice = false }) { Text("لغو") }
                                 }
                             )
-                        }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = FerinetPanel)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(9.dp)
-                            ) {
-                                Text("پروفایل‌های رایگان هیدیفای", color = FerinetText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                Text("فهرست رسمی و به‌روز پروفایل‌ها؛ پروفایل‌های Mix قابل افزودن به موتور فعلی هستند.", color = FerinetMuted, fontSize = 10.sp)
-                                OutlinedButton(
-                                    onClick = {
-                                        showHiddifyProfiles = true
-                                        if (hiddifyProfiles.isEmpty() && !hiddifyProfilesLoading) {
-                                            hiddifyProfilesLoading = true
-                                            lifecycleScope.launch {
-                                                try {
-                                                    val loaded = withContext(Dispatchers.IO) { fetchHiddifyFreeProfiles() }
-                                                    hiddifyProfiles.clear()
-                                                    hiddifyProfiles.addAll(loaded)
-                                                } catch (error: Exception) {
-                                                    Toast.makeText(
-                                                        this@FerinetMainActivity,
-                                                        "دریافت فهرست هیدیفای ناموفق بود: ${error.message ?: error.javaClass.simpleName}",
-                                                        Toast.LENGTH_LONG
-                                                    ).show()
-                                                } finally {
-                                                    hiddifyProfilesLoading = false
-                                                }
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FerinetCyan)
-                                ) {
-                                    Text("نمایش مسیر کانفیگ‌های رایگان")
-                                }
-                            }
                         }
 
                         if (showHiddifyProfiles) {
@@ -672,7 +635,7 @@ class FerinetMainActivity : MainActivity() {
                                         val selectedServerIndex = servers.indexOfFirst { it.guid == state.selectedGuid }
                                         val selectedServer = servers.getOrNull(selectedServerIndex)
                                         Text(
-                                            if (selectedServerIndex >= 0) "FERICONF ${selectedServerIndex + 1}" else "هنوز سروری انتخاب نشده",
+                                            if (selectedServerIndex >= 0) "NEXORA ${selectedServerIndex + 1}" else "هنوز سروری انتخاب نشده",
                                             color = FerinetCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                                         )
                                         if (selectedServer != null) {
@@ -687,7 +650,7 @@ class FerinetMainActivity : MainActivity() {
                                             }
                                         }
                                     }
-                                    Box(Modifier.size(42.dp).background(Color(0xFF103448), CircleShape), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(42.dp).background(Color(0xFF321A4B), CircleShape), contentAlignment = Alignment.Center) {
                                         Text("⌁", color = FerinetCyan, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
@@ -700,6 +663,15 @@ class FerinetMainActivity : MainActivity() {
                                     Text("⟳  به‌روزرسانی سرورها", fontWeight = FontWeight.Bold)
                                 }
                             }
+                        }
+
+                        Button(
+                            onClick = { showAddConfig = true },
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = FerinetCyan, contentColor = FerinetBackground)
+                        ) {
+                            Text("＋  افزودن کانفیگ", fontWeight = FontWeight.Black, fontSize = 15.sp)
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -738,7 +710,7 @@ class FerinetMainActivity : MainActivity() {
                                             modifier = Modifier.fillMaxWidth().height(66.dp),
                                             shape = RoundedCornerShape(17.dp),
                                             colors = ButtonDefaults.outlinedButtonColors(
-                                                containerColor = if (selected) Color(0xFF103448) else FerinetPanel,
+                                                containerColor = if (selected) Color(0xFF321A4B) else FerinetPanel,
                                                 contentColor = FerinetText
                                             )
                                         ) {
@@ -748,7 +720,7 @@ class FerinetMainActivity : MainActivity() {
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Text("FERICONF ${index + 1}", color = if (selected) FerinetCyan else FerinetText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                    Text("NEXORA ${index + 1}", color = if (selected) FerinetCyan else FerinetText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                                     Text(server.profile.configType.name, color = FerinetMuted, fontSize = 9.sp)
                                                 }
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -777,6 +749,105 @@ class FerinetMainActivity : MainActivity() {
                             }
                         }
 
+                        if (showAddConfig) {
+                            AlertDialog(
+                                onDismissRequest = { showAddConfig = false },
+                                title = { Text("افزودن کانفیگ") },
+                                text = {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text("لینک اشتراک یا کانفیگ را وارد کن تا به فهرست اضافه شود.", color = FerinetMuted, fontSize = 12.sp)
+                                        androidx.compose.material3.OutlinedTextField(
+                                            value = configLink,
+                                            onValueChange = { configLink = it },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            label = { Text("لینک کانفیگ یا اشتراک") },
+                                            singleLine = true
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                val link = configLink.trim()
+                                                if (link.startsWith("https://") || link.startsWith("http://")) {
+                                                    onAction(MainAction.ImportBatchConfig(link))
+                                                    configLink = ""
+                                                    showAddConfig = false
+                                                    Toast.makeText(this@FerinetMainActivity, "درخواست افزودن کانفیگ ارسال شد.", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    Toast.makeText(this@FerinetMainActivity, "لطفاً لینک معتبر وارد کن.", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("افزودن لینک") }
+                                        Button(
+                                            onClick = {
+                                                showAddConfig = false
+                                                showHiddifyProfiles = true
+                                                if (hiddifyProfiles.isEmpty() && !hiddifyProfilesLoading) {
+                                                    hiddifyProfilesLoading = true
+                                                    lifecycleScope.launch {
+                                                        try {
+                                                            val loaded = withContext(Dispatchers.IO) { fetchHiddifyFreeProfiles() }
+                                                            hiddifyProfiles.clear()
+                                                            hiddifyProfiles.addAll(loaded)
+                                                        } catch (error: Exception) {
+                                                            Toast.makeText(this@FerinetMainActivity, "دریافت فهرست رایگان ناموفق بود: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                                                        } finally {
+                                                            hiddifyProfilesLoading = false
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = FerinetCyan, contentColor = FerinetBackground)
+                                        ) { Text("نمایش کانفیگ‌های رایگان") }
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { showAddConfig = false }) { Text("بستن") }
+                                }
+                            )
+                        }
+
+                        if (showWelcome) {
+                            AlertDialog(
+                                onDismissRequest = {
+                                    showWelcome = false
+                                    getPreferences(MODE_PRIVATE).edit().putBoolean("nexora_welcome_seen", true).apply()
+                                },
+                                title = { Text("به NEXORA خوش آمدید", fontWeight = FontWeight.Bold) },
+                                text = {
+                                    Text(
+                                        "سلام به نکسورا خوش آمدید\\nتمام حقوق نکسورا متعلق به Farzam میباشد و از طریق پشتیبانی اپ میتونید در ارتباط باشید\\nپیروز و متصل باشید😎",
+                                        color = FerinetText
+                                    )
+                                },
+                                confirmButton = {
+                                    Button(
+                                        onClick = {
+                                            showWelcome = false
+                                            getPreferences(MODE_PRIVATE).edit().putBoolean("nexora_welcome_seen", true).apply()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = FerinetCyan, contentColor = FerinetBackground)
+                                    ) { Text("متوجه شدم") }
+                                }
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/iferioi")))
+                                }.onFailure {
+                                    Toast.makeText(this@FerinetMainActivity, "باز کردن تلگرام ممکن نشد.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = FerinetCyan)
+                        ) { Text("پشتیبانی تلگرام  @iferioi") }
+
                         OutlinedButton(
                             onClick = { onNavigate(MainDestination.Settings) },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -785,7 +856,7 @@ class FerinetMainActivity : MainActivity() {
                         ) {
                             Text("تنظیمات برنامه")
                         }
-                        Text("FERINET  •  XRAY + WIREGUARD", color = FerinetMuted, fontSize = 9.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("NEXORA  •  SECURE CONNECTION", color = FerinetMuted, fontSize = 9.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         Spacer(Modifier.height(12.dp))
                     }
                 }
@@ -812,7 +883,7 @@ private fun formatSpeed(bytesPerSecond: Float): String {
 private fun TrafficChart(download: List<Float>, upload: List<Float>) {
     Canvas(
         modifier = Modifier.fillMaxWidth().height(112.dp)
-            .background(Color(0xFF04111D), RoundedCornerShape(14.dp)).padding(8.dp)
+            .background(Color(0xFF100B20), RoundedCornerShape(14.dp)).padding(8.dp)
     ) {
         val w = size.width
         val h = size.height
@@ -840,7 +911,7 @@ private fun TrafficChart(download: List<Float>, upload: List<Float>) {
 private fun WorldMapBackdrop(modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val glow = FerinetCyan.copy(alpha = 0.075f)
-        val land = Color(0xFF168BFF).copy(alpha = 0.105f)
+        val land = Color(0xFF9B6BFF).copy(alpha = 0.105f)
         val w = size.width
         val h = size.height
         fun island(points: List<Pair<Float, Float>>) {
