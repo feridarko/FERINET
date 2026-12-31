@@ -46,9 +46,4 @@ replace(
     'android:label="Hiddify"',
     'android:label="FERINET"',
 )
-replace(
-    "android/app/src/main/AndroidManifest.xml",
-    'android:label="Hiddify"',
-    'android:label="FERINET"',
-)
 print("FERINET purple theme and Android labels applied.")
