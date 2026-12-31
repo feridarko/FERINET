@@ -10,13 +10,13 @@ The selected upstream is `hiddify/hiddify-app`. It is Flutter/Dart and integrate
 
 - `MIGRATION_HIDDIFY_NEXT.md`: migration architecture, sequence, and acceptance criteria.
 - `.github/workflows/hiddify-next-android.yml`: a manual CI workflow that checks out Hiddify Next (including submodules), installs its pinned Flutter toolchain, prepares the official Android core integration, applies FERINET branding, and builds APK or AAB artifacts.
-- `.github/scripts/apply_ferinet_branding.py`: a fail-fast build overlay that changes the upstream light/dark theme seed and connection-button palette to FERINET purple, and changes Android launcher/component labels to FERINET.
+- `.github/scripts/apply_ferinet_branding.py`: a fail-fast build overlay that changes the upstream light/dark theme seed and connection-button palette to FERINET purple, changes Android labels to FERINET, and exposes the existing Profiles page as a mobile bottom-navigation destination when profiles exist.
 - The APK and AAB preparation targets are now selected separately, and the workflow checks out the branding overlay independently from the upstream app source.
 
 ## Not yet complete
 
 - The new workflow has not yet been executed; its first run is the build validation milestone.
-- The current visual patch applies the purple palette and FERINET Android labels only. It does not yet reproduce the reference mockup's full page layouts, profile cards, traffic/stat cards, four-item bottom navigation, app icon, or splash screen. Those UI changes remain necessary before the mockup can be called exactly implemented.
+- The current visual patch adds the purple palette, FERINET Android labels, and a mobile Profiles destination (Home / Profiles / Settings when a profile exists). It does not yet reproduce the reference mockup's full home layout, traffic/stat cards, four-item bottom navigation, app icon, or splash screen. Those UI changes remain necessary before the mockup can be called exactly implemented.
 - FERINET's existing subscription relay and AmneziaWG integration are not yet ported.
 - The upstream Hiddify Next feature set is inherited by the new build only after the workflow succeeds; no claim of tested VPN connectivity or full feature parity is made until device tests pass.
 - Existing installation upgrade/data migration is not guaranteed. Keeping `com.ferinet` requires a compatible signing key; data schemas and service behavior also need explicit migration testing.
@@ -34,5 +34,5 @@ The selected upstream is `hiddify/hiddify-app`. It is Flutter/Dart and integrate
 1. Run the workflow manually with a pinned Hiddify release/tag (rather than floating `main`) after selecting the release to adopt.
 2. Fix any build incompatibilities and record the exact upstream commit/core version.
 3. Install and test the resulting APK on physical Android devices.
-4. Implement and visually compare each Flutter page against the approved FERINET mockup, including the home layout and mobile navigation; do not treat palette changes as completion.\n5. Port FERINET subscription features and design system as separate, reviewable changes.
+4. Implement and visually compare each Flutter page against the approved FERINET mockup, including the home layout, fourth mobile destination, traffic/stat cards, app icon, and splash screen; do not treat palette changes as completion.\n5. Port FERINET subscription features and design system as separate, reviewable changes.
 6. Only then mark the app as a working Hiddify Next-based FERINET release.
