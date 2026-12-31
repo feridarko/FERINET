@@ -30,6 +30,8 @@ Turn FERINET into an independently buildable Android client based on the Hiddify
 - [ ] Replace the v2rayNG/Kotlin build with the Hiddify Flutter application build (Flutter SDK, Dart dependencies, code generation, Hiddify Core submodule/artifacts, Android Gradle host).
 - [ ] Make a clean upstream Hiddify Android build pass in CI before applying FERINET branding or custom features.
 - [ ] Add FERINET application identity, resources, theme, navigation, and design system as a maintainable overlay.
+- [ ] Preserve and validate Hiddify's dynamic Free Profiles catalog (WARP & Psiphon, Patterniha, Anonymous, Mahsa, Anonymous Serverless as currently documented), region filtering, consent, retry, and warning flows.
+- [ ] Preserve user-created/imported free configurations: automatic WARP registration/profile, `warp://` clipboard import, public subscription/proxy links, and local config imports.
 - [ ] Port the FERINET subscription relay integration with safe parsing, error states, refresh behavior, and user controls.
 - [ ] Port AmneziaWG/WireGuard through a tested engine coordinator, or explicitly defer it if incompatible with the upstream VPN lifecycle.
 - [ ] Complete feature-parity matrix and regression tests on supported Android versions.
@@ -43,6 +45,10 @@ Turn FERINET into an independently buildable Android client based on the Hiddify
 - VPN start/stop, engine switching, subscriptions, imports, routing, DNS, logs, and recovery paths pass tests on physical Android devices.
 - CI builds successfully from a clean checkout and artifacts are traceable to pinned source revisions.
 - All upstream licenses, notices, and corresponding-source requirements are preserved.
+
+## Free access requirements
+
+See `FERINET_FREE_ACCESS.md` for the detailed scope and test checklist. Hiddify Next upstream already implements a live free-profile catalog and WARP/Psiphon support. The catalog currently documents five profiles, but the list is remote and region-filtered; FERINET must not hard-code the count or claim that all entries are always available. Manual WARP links and ordinary public/personal config imports must remain available alongside the ready-made profiles.
 
 ## Important implementation note
 
