@@ -6,15 +6,16 @@ Turn FERINET into an independently buildable Android client based on the Hiddify
 
 ## Current repository audit (2026-12-31)
 
-- The current Android build checks out a pinned `2dust/v2rayNG` source tree and overlays FERINET launcher code.
+- The current Android build checks out a pinned `2dust/v2rayNG` source tree and overlays FERINET launcher code; the current Gradle app is a small Kotlin/Compose wrapper.
 - The current application package is `com.ferinet`; the overlay is placed in the v2rayNG Android application package.
 - The workflow downloads and inspects a Hiddify sing-ffi Android AAR (currently pinned to Hiddify Core 6.2.1) and imports Hiddify protobuf definitions, but the app is not yet a full Hiddify Next application port.
+- The current Hiddify upstream (`hiddify/hiddify-app`) is a Flutter application (Dart 3.10+/Flutter 3.50.3 in its current `main` branch), not a native Kotlin app. Its Android host uses Flutter Gradle integration and its own app bootstrap, feature modules, profile/database layers, and core service integration. A proper migration therefore means adopting the Flutter application source/build system and Android host, not simply swapping the existing AAR.
 - The current app also contains FERINET-specific subscription relay and a separate AmneziaWG integration. These need explicit migration decisions rather than being silently discarded.
 - The current README itself documents that this is not yet a full migration of every FERINET feature.
 
 ## Target architecture
 
-1. **Application foundation:** use the Hiddify Next Android application architecture and its supported Android integration points as the upstream baseline. Keep FERINET-specific code in a clearly separated overlay/module instead of patching unrelated upstream files ad hoc.
+1. **Application foundation:** adopt the Flutter-based Hiddify Next (`hiddify/hiddify-app`) source tree as the application baseline, including its Dart feature architecture, Flutter bootstrap, Android host, and native plugin integration. Keep FERINET-specific code in a clearly separated package/overlay rather than patching upstream files ad hoc.
 2. **Core/runtime:** integrate the Hiddify Core / sing-box runtime using the official, version-matched Android bindings and lifecycle APIs. Do not treat downloading an AAR or inspecting its classes as completed runtime integration.
 3. **Protocol and profile layer:** retain the upstream profile formats, import/export, subscription parsing and update semantics, proxy groups, routing, DNS, and configuration validation supported by the selected Hiddify release.
 4. **VPN lifecycle:** migrate VPN permission, foreground service, TUN setup, network callbacks, traffic monitoring, notifications, and stop/restart handling to the upstream Hiddify Android integration.
@@ -25,8 +26,8 @@ Turn FERINET into an independently buildable Android client based on the Hiddify
 
 ## Migration sequence
 
-- [ ] Pin and document the exact Hiddify Next upstream release/commit and inspect its Android modules, Gradle setup, native artifacts, licenses, and build requirements.
-- [ ] Replace the v2rayNG checkout/build dependency with the selected Hiddify Next Android source baseline.
+- [ ] Pin and document the exact Hiddify Next upstream release/commit and inspect its Flutter/Dart, Android host, native core, submodules, licenses, and build requirements.
+- [ ] Replace the v2rayNG/Kotlin build with the Hiddify Flutter application build (Flutter SDK, Dart dependencies, code generation, Hiddify Core submodule/artifacts, Android Gradle host).
 - [ ] Make a clean upstream Hiddify Android build pass in CI before applying FERINET branding or custom features.
 - [ ] Add FERINET application identity, resources, theme, navigation, and design system as a maintainable overlay.
 - [ ] Port the FERINET subscription relay integration with safe parsing, error states, refresh behavior, and user controls.
