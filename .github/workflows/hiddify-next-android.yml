@@ -93,22 +93,22 @@ jobs:
           fi
 
       - name: Build FERINET APK
-        if: inputs.build_type == 'apk'
+        if: env.BUILD_TYPE == 'apk'
         run: make android-apk-release
 
       - name: Build FERINET App Bundle
-        if: inputs.build_type == 'appbundle'
+        if: env.BUILD_TYPE == 'appbundle'
         run: make android-aab-release
 
       - name: Collect APK outputs
-        if: inputs.build_type == 'apk'
+        if: env.BUILD_TYPE == 'apk'
         run: |
           mkdir -p out
           find build/app/outputs/flutter-apk -maxdepth 1 -type f -name '*.apk' -exec cp {} out/ \;
           test -n "$(find out -maxdepth 1 -name '*.apk' -print -quit)"
 
       - name: Collect App Bundle
-        if: inputs.build_type == 'appbundle'
+        if: env.BUILD_TYPE == 'appbundle'
         run: |
           mkdir -p out
           cp build/app/outputs/bundle/release/app-release.aab out/FERINET-release.aab
@@ -118,7 +118,7 @@ jobs:
         run: |
           mkdir -p out
           {
-            echo "Hiddify Next ref: ${{ inputs.upstream_ref }}"
+            echo "Hiddify Next ref: ${{ env.UPSTREAM_REF }}"
             echo "Hiddify Next commit: $(git rev-parse HEAD)"
             echo "FERINET applicationId: com.ferinet"
             echo "Core version:"
@@ -128,7 +128,7 @@ jobs:
       - name: Upload FERINET build
         uses: actions/upload-artifact@v4
         with:
-          name: FERINET-HiddifyNext-${{ inputs.build_type }}
+          name: FERINET-HiddifyNext-${{ env.BUILD_TYPE }}
           path: out/*
           if-no-files-found: error
           retention-days: 14
