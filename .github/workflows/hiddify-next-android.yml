@@ -35,6 +35,13 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - name: Checkout FERINET branding overlay
+        uses: actions/checkout@v4
+        with:
+          repository: feridarko/FERINET
+          ref: hiddify-next-migration
+          path: ferinet-branding
+
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
@@ -58,7 +65,7 @@ jobs:
           test -f android/app/build.gradle
           test -f android/app/src/main/AndroidManifest.xml
           sed -i 's/applicationId "app.hiddify.com"/applicationId "com.ferinet"/' android/app/build.gradle
-          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_ferinet_branding.py"
+          python3 "$GITHUB_WORKSPACE/ferinet-branding/.github/scripts/apply_ferinet_branding.py"
           grep -q 'applicationId "com.ferinet"' android/app/build.gradle
           grep -q 'android:label="FERINET"' android/app/src/main/AndroidManifest.xml
 
