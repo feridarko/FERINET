@@ -58,15 +58,21 @@ jobs:
           test -f android/app/build.gradle
           test -f android/app/src/main/AndroidManifest.xml
           sed -i 's/applicationId "app.hiddify.com"/applicationId "com.ferinet"/' android/app/build.gradle
-          sed -i 's/android:label="Hiddify"/android:label="FERINET"/' android/app/src/main/AndroidManifest.xml
+          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_ferinet_branding.py"
           grep -q 'applicationId "com.ferinet"' android/app/build.gradle
           grep -q 'android:label="FERINET"' android/app/src/main/AndroidManifest.xml
 
       - name: Install dependencies and prepare Hiddify Core
         run: |
-          make android-apk-install-deps
-          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
-          make android-apk-prepare
+          if [ "${{ inputs.build_type }}" = "appbundle" ]; then
+            make android-aab-install-deps
+            echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+            make android-aab-prepare
+          else
+            make android-apk-install-deps
+            echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+            make android-apk-prepare
+          fi
 
       - name: Build FERINET APK
         if: inputs.build_type == 'apk'
