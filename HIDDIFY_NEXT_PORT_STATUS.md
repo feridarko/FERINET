@@ -17,7 +17,7 @@ The selected upstream is `hiddify/hiddify-app`. It is Flutter/Dart and integrate
 
 - The new workflow has not yet been executed; its first run is the build validation milestone.
 - The current visual patch adds the purple palette, FERINET Android labels, and a mobile Profiles destination (Home / Profiles / Settings when a profile exists). It does not yet reproduce the reference mockup's full home layout, traffic/stat cards, four-item bottom navigation, app icon, or splash screen. Those UI changes remain necessary before the mockup can be called exactly implemented.
-- FERINET's existing subscription relay and AmneziaWG integration are not yet ported.
+- Legacy FERINET v2rayNG/Xray/AmneziaWG application sources, Cloudflare worker, and old Android build files have been removed from this branch. The build workflow compiles the upstream Hiddify Next checkout directly; FERINET-specific legacy engines are intentionally not bundled.
 - **Free access scope documented in `FERINET_FREE_ACCESS.md`:** preserve the upstream dynamic free-profile catalog (currently documented as WARP & Psiphon, Patterniha, Anonymous, Mahsa, and Anonymous Serverless; region-filtered and remotely maintained), plus user-added WARP and manual public/personal config import. Upstream Flutter source contains the catalog loader and add-profile UI, but FERINET has not yet passed CI or device tests for these flows.
 - The upstream Hiddify Next feature set is inherited by the new build only after the workflow succeeds; no claim of tested VPN connectivity or full feature parity is made until device tests pass.
 - Existing installation upgrade/data migration is not guaranteed. Keeping `com.ferinet` requires a compatible signing key; data schemas and service behavior also need explicit migration testing.
@@ -27,7 +27,7 @@ The selected upstream is `hiddify/hiddify-app`. It is Flutter/Dart and integrate
 - Verify that the built app starts the Hiddify Core through the upstream Android VPN service integration.
 - Test Android VPN permission, TUN establishment, foreground service, connect/disconnect, process death recovery, network changes, and notification behavior.
 - Test supported subscription/profile import and update paths and representative protocol configurations supported by the exact pinned core version.
-- Confirm that no second VPN service is started concurrently by legacy FERINET components.
+- Confirm that only the upstream Hiddify Android VPN service is present and started.
 - Keep the Hiddify Core version pinned through the upstream `dependencies.properties` and preserve upstream license notices.
 
 ## Next steps
@@ -35,6 +35,6 @@ The selected upstream is `hiddify/hiddify-app`. It is Flutter/Dart and integrate
 1. Run the workflow manually with a pinned Hiddify release/tag (rather than floating `main`) after selecting the release to adopt.
 2. Fix any build incompatibilities and record the exact upstream commit/core version.
 3. Install and test the resulting APK on physical Android devices.
-4. Implement and visually compare each Flutter page against the approved FERINET mockup, including the home layout, fourth mobile destination, traffic/stat cards, app icon, and splash screen; do not treat palette changes as completion.\n5. Port FERINET subscription features and design system as separate, reviewable changes.
+4. Implement and visually compare each Flutter page against the approved FERINET mockup, including the home layout, fourth mobile destination, traffic/stat cards, app icon, and splash screen; do not treat palette changes as completion.\n5. Keep the release build upstream-only apart from the FERINET identity and approved UI overlay; do not reintroduce the legacy VPN stack.
 6. Validate the free catalog, WARP/Psiphon, manual `warp://` import, public links and local config import on physical devices using `FERINET_FREE_ACCESS.md`.
 7. Only then mark the app as a working Hiddify Next-based FERINET release.
