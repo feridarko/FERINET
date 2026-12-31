@@ -1,53 +1,25 @@
-# FERINET Android VPN
+# FERINET — Hiddify Next based Android client
 
-FERINET is being rebuilt on the **v2rayNG Android client and Xray engine** rather than using a placeholder VPN service.
+FERINET is a separately branded Android build based on the upstream [Hiddify Next](https://github.com/hiddify/hiddify-app) Flutter application and its supported Hiddify Core. The legacy v2rayNG/Xray/AmneziaWG implementation has been removed from this branch. The Android package is built from a clean checkout of Hiddify Next; this repository contains only the FERINET branding overlay, build workflow, and migration/verification documentation.
 
 ## Build
 
-GitHub Actions checks out the v2rayNG source at the pinned upstream revision
-[`49a17b3da81381fd7e22a23617f71a6bb4988831`](https://github.com/2dust/v2rayNG/commit/49a17b3da81381fd7e22a23617f71a6bb4988831),
-including its recursive submodules, builds the native hev TUN bridge, downloads
-the matching AndroidLibXrayLite AAR, applies the FERINET app label, and builds
-the Android APK.
+Open **Actions → Build FERINET on Hiddify Next → Run workflow**.
 
-Run the **Build FERINET Android VPN** workflow from the Actions tab or push to
-`main`. The resulting APK is uploaded as the `FERINET-Android-debug` artifact.
+- Select a pinned Hiddify Next tag or commit for reproducible releases (the default `main` is for development).
+- Choose APK or Android App Bundle.
+- The workflow checks out Hiddify Next with recursive submodules, applies the FERINET application ID (`com.ferinet`) and visual branding, prepares Hiddify Core, then builds and uploads the artifact.
 
-## Included upstream components and licenses
+The workflow has not yet been confirmed successful. Do not treat the app as release-ready until CI passes and real VPN connections are tested on physical Android devices.
 
-- [v2rayNG](https://github.com/2dust/v2rayNG) — GPL-3.0
-- [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) — see its repository license
-- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) — see its repository license
+## Free access
 
-The build uses upstream code and native components; the corresponding source
-and license notices are available from the linked repositories at the pinned
-revision. FERINET changes in this repository are distributed under GPL-3.0
-where they form part of the combined work. See `LICENSES/v2rayNG-GPL-3.0.txt`.
+See [FERINET_FREE_ACCESS.md](FERINET_FREE_ACCESS.md). The target is to preserve Hiddify's live, region-filtered free-profile catalog and user-added free configurations (including WARP and supported manual imports). The catalog is remotely maintained; its entries and count may change. Public third-party configurations are not guaranteed to be safe, private, or online.
 
-## Important
+## Source and licenses
 
-The workflow build is an upstream-based functional VPN client with FERINET
-branding. It is not yet a full migration of every FERINET-specific screen or
-feature. Do not publish binaries without preserving the applicable license
-notices and corresponding-source availability.
+Hiddify Next and its submodules retain their upstream licenses and notices. FERINET must preserve those notices in distributed builds and provide corresponding source as required by the applicable licenses. This repository does not vendor or duplicate the upstream application source.
 
+## Project status
 
-## Independent WireGuard / AmneziaWG quick connect
-
-The Android build includes the embeddable AmneziaWG tunnel engine
-(`com.zaneschepke:amneziawg-android:2.3.7`, Apache-2.0) alongside the
-existing Xray engine. The FERINET dashboard has a separate quick-connect action. It fetches
-community-maintained public configuration lists, parses WireGuard URI
-entries, tries candidates one at a time, and accepts a candidate only after
-both a real WireGuard handshake and an HTTPS connectivity probe (HTTP 204).
-It monitors the active tunnel and tries the next candidate automatically if
-the connection stops responding.
-
-Only one Android VPN interface can be active at a time. Starting AmneziaWG
-therefore stops the active Xray service first; choosing Xray from the main
-button stops AmneziaWG before starting Xray.
-
-Public configurations are supplied by third parties and may be unreliable
-or untrusted. FERINET does not operate those servers or guarantee privacy,
-uptime, or free access. Users are shown a warning before the first connection. Android's VPN permission
-is requested on first use when it has not already been granted.
+The current branch is a migration/build foundation, not a verified final release. UI parity with the approved FERINET mockup, app icon/splash, successful APK/AAB build, free-profile validation, and physical-device VPN testing remain release gates. See [HIDDIFY_NEXT_PORT_STATUS.md](HIDDIFY_NEXT_PORT_STATUS.md) and [MIGRATION_HIDDIFY_NEXT.md](MIGRATION_HIDDIFY_NEXT.md).

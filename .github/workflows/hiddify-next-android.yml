@@ -1,0 +1,14 @@
+- name: Checkout Hiddify Next application source
+  uses: actions/checkout@v4
+  with:
+    repository: hiddify/hiddify-app
+    ref: ${{ env.UPSTREAM_REF }}
+    submodules: false
+    fetch-depth: 0
+
+- name: Fetch submodules using HTTPS
+  shell: bash
+  run: |
+    git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+    git submodule sync --recursive
+    git submodule update --init --recursive
