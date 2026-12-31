@@ -46,4 +46,59 @@ replace(
     'android:label="Hiddify"',
     'android:label="FERINET"',
 )
-print("FERINET purple theme and Android labels applied.")
+
+# On phones, keep profile management as a first-class bottom-navigation destination.
+# The upstream mobile shell previously exposed only Home and Settings.
+replace(
+    "lib/core/router/go_router/routing_config_notifier.dart",
+    """String getNameOfBranch(bool isMobileBreakpoint, bool showProfilesAction, int index) => isMobileBreakpoint
+    ? ['home', 'settings'][index]
+    : ['home', if (showProfilesAction) 'profiles', 'connections', 'settings', 'logs', 'about'][index];
+
+int getIndexOfBranch(bool isMobileBreakpoint, bool showProfilesAction, String name) => isMobileBreakpoint
+    ? ['home', 'settings'].indexOf(name)
+    : ['home', if (showProfilesAction) 'profiles', 'connections', 'settings', 'logs', 'about'].indexOf(name);""",
+    """String getNameOfBranch(bool isMobileBreakpoint, bool showProfilesAction, int index) =>
+    isMobileBreakpoint
+    ? ['home', if (showProfilesAction) 'profiles', 'settings'][index]
+    : ['home', if (showProfilesAction) 'profiles', 'connections', 'settings', 'logs', 'about'][index];
+
+int getIndexOfBranch(bool isMobileBreakpoint, bool showProfilesAction, String name) =>
+    isMobileBreakpoint
+    ? ['home', if (showProfilesAction) 'profiles', 'settings'].indexOf(name)
+    : ['home', if (showProfilesAction) 'profiles', 'connections', 'settings', 'logs', 'about'].indexOf(name);""",
+    1,
+)
+replace(
+    "lib/core/router/go_router/routing_config_notifier.dart",
+    """    if (isMobileBreakpoint == true) {
+      showProfilesAction = false;
+    } else {
+      final hasAnyProfile = ref.watch(hasAnyProfileProvider);
+      // The first routes wait until it is known which they are. Later ones do not: the loading page would
+      // take the place of the shell and close every dialog
+      if (!_routesMade && !hasAnyProfile.hasValue && !hasAnyProfile.hasError) return loadingConfig;
+      showProfilesAction = hasAnyProfile.value ?? false;
+    }""",
+    """    final hasAnyProfile = ref.watch(hasAnyProfileProvider);
+    // The first routes wait until it is known whether profiles exist. Later ones do not:
+    // the loading page would take the place of the shell and close every dialog.
+    if (!_routesMade && !hasAnyProfile.hasValue && !hasAnyProfile.hasError) return loadingConfig;
+    showProfilesAction = hasAnyProfile.value ?? false;""",
+    1,
+)
+replace(
+    "lib/core/router/adaptive_layout/my_adaptive_layout.dart",
+    "selectedIndex: navigationShell.currentIndex <= 1 ? navigationShell.currentIndex : 0,",
+    "selectedIndex: navigationShell.currentIndex,",
+    1,
+)
+replace(
+    "lib/core/router/adaptive_layout/my_adaptive_layout.dart",
+    "if (showProfilesAction && !isMobileBreakpoint) ShellRouteAction(Icons.view_list_rounded, t.pages.profiles.title),",
+    "if (showProfilesAction) ShellRouteAction(Icons.view_list_rounded, t.pages.profiles.title),",
+    1,
+)
+print("FERINET mobile profile navigation applied.")
+
+print("FERINET purple theme, branding, and mobile profile navigation applied.")
