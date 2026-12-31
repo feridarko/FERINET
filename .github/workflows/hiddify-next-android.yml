@@ -38,9 +38,14 @@ jobs:
         with:
           repository: hiddify/hiddify-app
           ref: ${{ env.UPSTREAM_REF }}
-          submodules: recursive
+          submodules: false
           fetch-depth: 0
-
+      - name: Configure HTTPS for submodules
+        run: |
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+          git config --global --add url."https://github.com/".insteadOf "git@github.com:"
+          git submodule sync --recursive
+          git submodule update --init --recursive
       - name: Checkout FERINET branding overlay
         uses: actions/checkout@v4
         with:
