@@ -71,15 +71,11 @@ int getIndexOfBranch(bool isMobileBreakpoint, bool showProfilesAction, String na
 )
 replace(
     "lib/core/router/go_router/routing_config_notifier.dart",
-    """    if (isMobileBreakpoint == true) {
-      showProfilesAction = false;
-    } else {
-      final hasAnyProfile = ref.watch(hasAnyProfileProvider);
-      // The first routes wait until it is known which they are. Later ones do not: the loading page would
-      // take the place of the shell and close every dialog
-      if (!_routesMade && !hasAnyProfile.hasValue && !hasAnyProfile.hasError) return loadingConfig;
-      showProfilesAction = hasAnyProfile.value ?? false;
-    }""",
+    """    final hasAnyProfile = ref.watch(hasAnyProfileProvider);
+    // the first routes wait until it is known which they are. Later ones do not: the loading page would
+    // take the place of the shell and close every dialog
+    if (!_routesMade && !hasAnyProfile.hasValue && !hasAnyProfile.hasError) return loadingConfig;
+    showProfilesAction = hasAnyProfile.value ?? false;""",
     """    final hasAnyProfile = ref.watch(hasAnyProfileProvider);
     // The first routes wait until it is known whether profiles exist. Later ones do not:
     // the loading page would take the place of the shell and close every dialog.
